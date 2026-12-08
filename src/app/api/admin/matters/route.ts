@@ -197,21 +197,52 @@ export async function POST(request: Request) {
   return NextResponse.json({ matter })
 }
 
+const BILLING_FREQUENCIES = ['monthly', 'quarterly', 'custom']
+
+// Changes a matter's status, and/or its BillTrack auto-invoice cycle
+// (billing_frequency + billing_anchor_day, read by the billtrack-daily
+// cron via isMatterDueForAutoInvoice).
 export async function PATCH(request: Request) {
   const supabase = await createServerClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 })
 
   const { data: profile } = await supabase
-    .from('users').select('tenant_id').eq('id', user.id).single()
+    .from('users').select('tenant_id, role').eq('id', user.id).single()
   if (!profile) return NextResponse.json({ error: 'No profile' }, { status: 403 })
 
-  const { id, status } = await request.json()
-  if (!id || !status) return NextResponse.json({ error: 'id and status required' }, { status: 400 })
+  const { id, status, billing_frequency, billing_anchor_day } = await request.json()
+  const settingCycle = billing_frequency !== undefined || billing_anchor_day !== undefined
+  if (!id || (!status && !settingCycle)) {
+    return NextResponse.json({ error: 'id and status (or billing_frequency/billing_anchor_day) required' }, { status: 400 })
+  }
+
+  const updates: Record<string, unknown> = {}
+  if (status) updates.status = status
+
+  if (settingCycle) {
+    if (!['owner', 'admin', 'accounts'].includes(profile.role)) {
+      return NextResponse.json({ error: 'Only owner, admin or accounts can change a billing cycle' }, { status: 403 })
+    }
+    if (billing_frequency !== undefined) {
+      if (!BILLING_FREQUENCIES.includes(billing_frequency)) {
+        return NextResponse.json({ error: `billing_frequency must be one of: ${BILLING_FREQUENCIES.join(', ')}` }, { status: 400 })
+      }
+      updates.billing_frequency = billing_frequency
+    }
+    if (billing_anchor_day !== undefined) {
+      const day = Number(billing_anchor_day)
+      // Capped at 28 (matches the DB check) so every month has the day.
+      if (!Number.isInteger(day) || day < 1 || day > 28) {
+        return NextResponse.json({ error: 'billing_anchor_day must be a whole number from 1 to 28' }, { status: 400 })
+      }
+      updates.billing_anchor_day = day
+    }
+  }
 
   const { data, error } = await supabaseAdmin
     .from('matters')
-    .update({ status })
+    .update(updates)
     .eq('id', id)
     .eq('tenant_id', profile.tenant_id)
     .select()

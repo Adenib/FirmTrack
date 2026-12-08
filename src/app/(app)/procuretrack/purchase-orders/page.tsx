@@ -3,6 +3,9 @@
 
 import { useEffect, useState } from 'react'
 
+const APPROVER_ROLES = ['owner', 'admin', 'manager']
+const AMENDABLE_STATUSES = ['issued', 'partially_received']
+
 const statusColor = {
   draft: 'bg-gray-100 text-gray-600',
   issued: 'bg-blue-100 text-blue-700',
@@ -16,6 +19,8 @@ export default function PurchaseOrdersPage() {
   const [purchaseOrders, setPurchaseOrders] = useState([])
   const [awardedRfqs, setAwardedRfqs] = useState([])
   const [vendors, setVendors] = useState([])
+  const [departments, setDepartments] = useState([])
+  const [role, setRole] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -26,16 +31,31 @@ export default function PurchaseOrdersPage() {
   const [lineUnitPrice, setLineUnitPrice] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
+  // Amendment form (one PO at a time)
+  const [amendingId, setAmendingId] = useState(null)
+  const [amendVendorId, setAmendVendorId] = useState('')
+  const [amendDepartmentId, setAmendDepartmentId] = useState('')
+  const [amendTotal, setAmendTotal] = useState('')
+  const [amendCurrency, setAmendCurrency] = useState('')
+  const [amendReason, setAmendReason] = useState('')
+  const [amendError, setAmendError] = useState('')
+  const [amendSaving, setAmendSaving] = useState(false)
+  const [historyByPo, setHistoryByPo] = useState({})
+
   const load = async () => {
     setLoading(true)
-    const [poRes, rfqRes, vendorRes] = await Promise.all([
+    const [poRes, rfqRes, vendorRes, deptRes, layoutRes] = await Promise.all([
       fetch('/api/procuretrack/purchase-orders').then((r) => r.json()),
       fetch('/api/procuretrack/rfqs?status=awarded').then((r) => r.json()).catch(() => ({ rfqs: [] })),
       fetch('/api/procuretrack/vendors?status=active').then((r) => r.json()),
+      fetch('/api/procuretrack/departments').then((r) => r.json()).catch(() => ({ departments: [] })),
+      fetch('/api/layout-data').then((r) => r.json()).catch(() => ({})),
     ])
     setPurchaseOrders(poRes.purchaseOrders || [])
     setAwardedRfqs((rfqRes.rfqs || []).filter((r) => r.status === 'awarded'))
     setVendors(vendorRes.vendors || [])
+    setDepartments(deptRes.departments || [])
+    setRole(layoutRes.profile?.role || '')
     setLoading(false)
   }
 
@@ -79,6 +99,59 @@ export default function PurchaseOrdersPage() {
     if (res.ok) await load()
   }
 
+  const openAmend = (po) => {
+    setAmendingId(po.id)
+    setAmendVendorId(po.vendor_id || '')
+    setAmendDepartmentId(po.department_id || '')
+    setAmendTotal(po.total_amount != null ? String(po.total_amount) : '')
+    setAmendCurrency(po.currency || '')
+    setAmendReason('')
+    setAmendError('')
+  }
+
+  const submitAmend = async (e, po) => {
+    e.preventDefault()
+    // Send only the fields that actually changed -- the server records
+    // exactly what's in `changes` on the amendment row.
+    const changes = {}
+    if (amendVendorId && amendVendorId !== (po.vendor_id || '')) changes.vendor_id = amendVendorId
+    if (amendDepartmentId !== (po.department_id || '')) changes.department_id = amendDepartmentId || null
+    if (amendTotal !== '' && Number(amendTotal) !== Number(po.total_amount)) changes.total_amount = Number(amendTotal)
+    if (amendCurrency.trim() && amendCurrency.trim().toUpperCase() !== (po.currency || '')) changes.currency = amendCurrency.trim().toUpperCase()
+    if (Object.keys(changes).length === 0) {
+      setAmendError('Nothing has changed yet.')
+      return
+    }
+    setAmendSaving(true)
+    setAmendError('')
+    const res = await fetch(`/api/procuretrack/purchase-orders/${po.id}/amendments`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ changes, reason: amendReason }),
+    })
+    const body = await res.json()
+    setAmendSaving(false)
+    if (!res.ok) {
+      setAmendError(body.error || 'Could not amend purchase order')
+      return
+    }
+    setAmendingId(null)
+    setHistoryByPo((prev) => ({ ...prev, [po.id]: undefined }))
+    await load()
+  }
+
+  const toggleHistory = async (poId) => {
+    if (historyByPo[poId]) {
+      setHistoryByPo((prev) => ({ ...prev, [poId]: undefined }))
+      return
+    }
+    const res = await fetch(`/api/procuretrack/purchase-orders/${poId}/amendments`)
+    const body = await res.json()
+    setHistoryByPo((prev) => ({ ...prev, [poId]: res.ok ? body.amendments || [] : [] }))
+  }
+
+  const isApprover = APPROVER_ROLES.includes(role)
+
   return (
     <div className="p-8 max-w-4xl">
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Purchase Orders</h1>
@@ -114,15 +187,61 @@ export default function PurchaseOrdersPage() {
       {loading ? <p className="text-gray-500 text-sm">Loading...</p> : (
         <div className="space-y-3">
           {purchaseOrders.map((po) => (
-            <div key={po.id} className="bg-white border border-gray-200 rounded-lg p-4 flex justify-between items-center">
-              <div>
-                <p className="font-medium text-gray-900">{po.po_number} -- {po.vendor?.name}</p>
-                <p className="text-xs text-gray-500">{Number(po.total_amount).toLocaleString()} {po.currency} {po.department?.name ? `· ${po.department.name}` : ''}</p>
+            <div key={po.id} className="bg-white border border-gray-200 rounded-lg p-4">
+              <div className="flex justify-between items-center">
+                <div>
+                  <p className="font-medium text-gray-900">{po.po_number} -- {po.vendor?.name}</p>
+                  <p className="text-xs text-gray-500">{Number(po.total_amount).toLocaleString()} {po.currency} {po.department?.name ? `· ${po.department.name}` : ''}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className={`text-xs px-2 py-1 rounded-full ${statusColor[po.status] || 'bg-gray-100 text-gray-600'}`}>{po.status}</span>
+                  {isApprover && AMENDABLE_STATUSES.includes(po.status) && amendingId !== po.id && (
+                    <button onClick={() => openAmend(po)} className="text-xs border px-2 py-1 rounded-md hover:bg-gray-50">Amend</button>
+                  )}
+                  <button onClick={() => toggleHistory(po.id)} className="text-xs text-blue-600 hover:underline">
+                    {historyByPo[po.id] ? 'Hide amendments' : 'Amendments'}
+                  </button>
+                  {po.status === 'issued' && <button onClick={() => cancelPo(po.id)} className="text-xs text-gray-500 underline">Cancel</button>}
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <span className={`text-xs px-2 py-1 rounded-full ${statusColor[po.status] || 'bg-gray-100 text-gray-600'}`}>{po.status}</span>
-                {po.status === 'issued' && <button onClick={() => cancelPo(po.id)} className="text-xs text-gray-500 underline">Cancel</button>}
-              </div>
+
+              {amendingId === po.id && (
+                <form onSubmit={(e) => submitAmend(e, po)} className="mt-3 pt-3 border-t border-gray-100 space-y-2">
+                  <p className="text-xs text-gray-500">Change any of these, then give a reason. Line items can't be amended; raise a new PO for that.</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <select value={amendVendorId} onChange={(e) => setAmendVendorId(e.target.value)} className="border border-gray-300 rounded-md px-3 py-2 text-sm">
+                      {!vendors.some((v) => v.id === po.vendor_id) && po.vendor_id && <option value={po.vendor_id}>{po.vendor?.name || 'Current vendor'}</option>}
+                      {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                    </select>
+                    <select value={amendDepartmentId} onChange={(e) => setAmendDepartmentId(e.target.value)} className="border border-gray-300 rounded-md px-3 py-2 text-sm">
+                      <option value="">No department</option>
+                      {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                    </select>
+                    <input type="number" min="0" step="0.01" placeholder="Total amount" value={amendTotal} onChange={(e) => setAmendTotal(e.target.value)} className="border border-gray-300 rounded-md px-3 py-2 text-sm" />
+                    <input placeholder="Currency (e.g. NGN)" maxLength={3} value={amendCurrency} onChange={(e) => setAmendCurrency(e.target.value)} className="border border-gray-300 rounded-md px-3 py-2 text-sm uppercase" />
+                  </div>
+                  <textarea required placeholder="Reason for amendment" value={amendReason} onChange={(e) => setAmendReason(e.target.value)} rows={2} className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm" />
+                  {amendError && <p className="text-xs text-red-600">{amendError}</p>}
+                  <div className="flex gap-2">
+                    <button disabled={amendSaving} className="bg-blue-600 text-white px-3 py-1.5 rounded-md text-xs hover:bg-blue-700 disabled:opacity-50">
+                      {amendSaving ? 'Saving...' : 'Save amendment'}
+                    </button>
+                    <button type="button" onClick={() => setAmendingId(null)} className="text-xs text-gray-500 underline">Close</button>
+                  </div>
+                </form>
+              )}
+
+              {historyByPo[po.id] && (
+                <div className="mt-3 pt-3 border-t border-gray-100 space-y-1">
+                  {historyByPo[po.id].length === 0 ? (
+                    <p className="text-xs text-gray-500">No amendments.</p>
+                  ) : historyByPo[po.id].map((a) => (
+                    <p key={a.id} className="text-xs text-gray-600">
+                      #{a.amendment_number} · {new Date(a.created_at).toLocaleDateString()} · {Object.keys(a.changes || {}).join(', ')} -- {a.reason}
+                    </p>
+                  ))}
+                </div>
+              )}
             </div>
           ))}
           {purchaseOrders.length === 0 && <p className="text-sm text-gray-500">No purchase orders yet.</p>}

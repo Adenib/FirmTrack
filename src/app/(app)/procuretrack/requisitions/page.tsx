@@ -31,6 +31,8 @@ export default function RequisitionsPage() {
   const [catalogItemId, setCatalogItemId] = useState('')
   const [reason, setReason] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [draftQty, setDraftQty] = useState({})
+  const [busyId, setBusyId] = useState(null)
 
   const isApprover = APPROVER_ROLES.includes(role)
 
@@ -99,6 +101,23 @@ export default function RequisitionsPage() {
     if (res.ok) await load()
   }
 
+  // Auto-generated restock requests land as drafts; this sends one into
+  // the approval chain, optionally with a corrected quantity.
+  const submitDraft = async (req) => {
+    setBusyId(req.id)
+    setError('')
+    const qty = draftQty[req.id] !== undefined && draftQty[req.id] !== '' ? Number(draftQty[req.id]) : Number(req.quantity)
+    const res = await fetch('/api/procuretrack/requisitions', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: req.id, status: 'pending_approval', quantity: qty }),
+    })
+    const body = await res.json()
+    if (!res.ok) setError(body.error || 'Could not submit requisition')
+    else await load()
+    setBusyId(null)
+  }
+
   const myPendingSteps = (req) =>
     (req.approvals || []).filter((a) => a.status === 'pending' && a.approver_role === role)
 
@@ -160,7 +179,25 @@ export default function RequisitionsPage() {
                     <button onClick={() => decide(pendingForMe[0].id, 'rejected')} className="bg-red-600 text-white px-3 py-1 rounded-md text-xs hover:bg-red-700">Reject</button>
                   </div>
                 )}
-                {['pending_approval', 'approved'].includes(req.status) && req.requester?.email && (
+                {req.status === 'draft' && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <label className="text-xs text-gray-500">Quantity</label>
+                    <input
+                      type="number" min="1"
+                      value={draftQty[req.id] ?? String(req.quantity ?? 1)}
+                      onChange={(e) => setDraftQty((prev) => ({ ...prev, [req.id]: e.target.value }))}
+                      className="w-20 border border-gray-300 rounded-md px-2 py-1 text-xs"
+                    />
+                    <button
+                      disabled={busyId === req.id}
+                      onClick={() => submitDraft(req)}
+                      className="bg-blue-600 text-white px-3 py-1 rounded-md text-xs hover:bg-blue-700 disabled:opacity-50"
+                    >
+                      {busyId === req.id ? 'Submitting...' : 'Submit for approval'}
+                    </button>
+                  </div>
+                )}
+                {['draft', 'pending_approval', 'approved'].includes(req.status) && req.requester?.email && (
                   <button onClick={() => cancel(req.id)} className="mt-2 text-xs text-gray-500 underline">Cancel</button>
                 )}
               </div>

@@ -6,6 +6,8 @@ import Link from 'next/link'
 
 const REVIEW_PRIVILEGED = ['owner', 'admin', 'manager']
 const GRIEVANCE_PRIVILEGED = ['owner', 'admin']
+// Matches the role check on POST /api/hrtrack/leave-types.
+const LEAVE_TYPE_ADMIN = ['owner', 'admin', 'hr']
 
 const statusColor = {
   pending: 'bg-amber-100 text-amber-700',
@@ -45,6 +47,12 @@ export default function HRTrackRequestsPage() {
   const [lastWorkingDay, setLastWorkingDay] = useState('')
   const [exitReason, setExitReason] = useState('')
 
+  // New leave type form
+  const [newLeaveName, setNewLeaveName] = useState('')
+  const [newLeaveDays, setNewLeaveDays] = useState('')
+  const [newLeaveUnlimited, setNewLeaveUnlimited] = useState(false)
+  const [leaveTypeMessage, setLeaveTypeMessage] = useState('')
+
   const [submitting, setSubmitting] = useState(false)
   const [reviewNotes, setReviewNotes] = useState({})
   const [reviewAllowance, setReviewAllowance] = useState({})
@@ -52,6 +60,7 @@ export default function HRTrackRequestsPage() {
   const [evidenceError, setEvidenceError] = useState('')
 
   const isPrivileged = REVIEW_PRIVILEGED.includes(role)
+  const canManageLeaveTypes = LEAVE_TYPE_ADMIN.includes(role)
 
   const load = async () => {
     setLoading(true)
@@ -156,6 +165,32 @@ export default function HRTrackRequestsPage() {
     if (ok) { setLastWorkingDay(''); setExitReason('') }
   }
 
+  const handleAddLeaveType = async (e) => {
+    e.preventDefault()
+    setError('')
+    setLeaveTypeMessage('')
+    const name = newLeaveName.trim()
+    if (leaveTypes.some((lt) => lt.name.toLowerCase() === name.toLowerCase())) {
+      setError(`A leave type called "${name}" already exists`)
+      return
+    }
+    setSubmitting(true)
+    const res = await fetch('/api/hrtrack/leave-types', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name, annual_days: newLeaveUnlimited ? 0 : Number(newLeaveDays || 0), unlimited: newLeaveUnlimited }),
+    })
+    const result = await res.json()
+    setSubmitting(false)
+    if (!res.ok) {
+      setError(result.error || 'Could not add leave type')
+      return
+    }
+    setNewLeaveName(''); setNewLeaveDays(''); setNewLeaveUnlimited(false)
+    setLeaveTypeMessage(`Added ${result.leaveType?.name || name}.`)
+    await load()
+  }
+
   const handleReview = async (id, status, leaveAllowanceAmount) => {
     setError('')
     const res = await fetch('/api/hrtrack/requests', {
@@ -185,6 +220,7 @@ export default function HRTrackRequestsPage() {
     { key: 'redeployment', label: 'Redeployment' },
     { key: 'grievance', label: 'Grievance' },
     { key: 'exit', label: 'Exit' },
+    ...(canManageLeaveTypes ? [{ key: 'leave-types', label: 'Leave types' }] : []),
     ...(isPrivileged ? [{ key: 'review', label: `Review${requests.filter((r) => r.status === 'pending').length ? ` (${requests.filter((r) => r.status === 'pending').length})` : ''}` }] : []),
   ]
 
@@ -289,6 +325,36 @@ export default function HRTrackRequestsPage() {
                 </button>
               </form>
               {renderMyList('leave')}
+            </div>
+          )}
+
+          {tab === 'leave-types' && canManageLeaveTypes && (
+            <div>
+              <form onSubmit={handleAddLeaveType} className="bg-white border border-gray-200 rounded-lg p-4 space-y-3 max-w-lg mb-6">
+                <h2 className="font-semibold text-gray-900 text-sm">Add a leave type</h2>
+                <input type="text" required placeholder="Name (e.g. Paternity)" value={newLeaveName} onChange={(e) => setNewLeaveName(e.target.value)} className="w-full px-3 py-2 border rounded-md text-sm" />
+                <div className="flex items-center gap-3">
+                  <input type="number" min="0" step="0.5" required={!newLeaveUnlimited} disabled={newLeaveUnlimited} placeholder="Days per year" value={newLeaveDays} onChange={(e) => setNewLeaveDays(e.target.value)} className="w-40 px-3 py-2 border rounded-md text-sm disabled:bg-gray-50" />
+                  <label className="flex items-center gap-2 text-sm text-gray-600">
+                    <input type="checkbox" checked={newLeaveUnlimited} onChange={(e) => setNewLeaveUnlimited(e.target.checked)} />
+                    Unlimited
+                  </label>
+                </div>
+                <button type="submit" disabled={submitting} className="bg-blue-600 text-white px-4 py-2 rounded-md text-sm hover:bg-blue-700 disabled:opacity-50">
+                  {submitting ? 'Adding...' : 'Add leave type'}
+                </button>
+                {leaveTypeMessage && <p className="text-green-700 text-xs">{leaveTypeMessage}</p>}
+              </form>
+              <div className="bg-white border border-gray-200 rounded-lg divide-y divide-gray-100 max-w-lg">
+                {leaveTypes.length === 0 ? (
+                  <p className="p-4 text-sm text-gray-500">No leave types yet.</p>
+                ) : leaveTypes.map((lt) => (
+                  <div key={lt.id} className="flex items-center justify-between px-4 py-2 text-sm">
+                    <span className="text-gray-900">{lt.name}</span>
+                    <span className="text-gray-500">{lt.unlimited ? 'Unlimited' : `${Number(lt.annual_days)} days/year`}</span>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 

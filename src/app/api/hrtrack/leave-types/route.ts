@@ -37,14 +37,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Not authorized' }, { status: 403 })
   }
 
-  const { name, annual_days } = await request.json()
+  const { name, annual_days, unlimited } = await request.json()
   if (!name || typeof annual_days !== 'number') {
     return NextResponse.json({ error: 'name and annual_days are required' }, { status: 400 })
   }
 
   const { data: leaveType, error } = await supabaseAdmin
     .from('leave_types')
-    .insert({ tenant_id: profile.tenant_id, name, annual_days })
+    .insert({ tenant_id: profile.tenant_id, name, annual_days, unlimited: unlimited === true })
     .select()
     .single()
 

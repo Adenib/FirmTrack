@@ -18,6 +18,12 @@ export default function MatterDetailPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
+  // Billing cycle (BillTrack auto-invoicing)
+  const [billingFrequency, setBillingFrequency] = useState('monthly')
+  const [billingAnchorDay, setBillingAnchorDay] = useState('1')
+  const [cycleSaving, setCycleSaving] = useState(false)
+  const [cycleMessage, setCycleMessage] = useState('')
+
   const load = async () => {
     if (!matterId) return
     setLoading(true)
@@ -26,6 +32,10 @@ export default function MatterDetailPage() {
       fetch('/api/admin/matters/workflow?matter_id=' + matterId).then((r) => r.json()),
     ])
     setMatter(mr.matter || null)
+    if (mr.matter) {
+      setBillingFrequency(mr.matter.billing_frequency || 'monthly')
+      setBillingAnchorDay(String(mr.matter.billing_anchor_day || 1))
+    }
     setWorkflow(mr.matter ? wr : null)
 
     const supabase = createClient()
@@ -71,6 +81,26 @@ export default function MatterDetailPage() {
     await load()
   }
 
+  const saveBillingCycle = async (e) => {
+    e.preventDefault()
+    setCycleSaving(true)
+    setCycleMessage('')
+    setError('')
+    const res = await fetch('/api/admin/matters', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: matterId, billing_frequency: billingFrequency, billing_anchor_day: Number(billingAnchorDay) }),
+    })
+    const body = await res.json()
+    setCycleSaving(false)
+    if (!res.ok) {
+      setError(body.error || 'Failed to save billing cycle')
+      return
+    }
+    setMatter((prev) => ({ ...prev, ...body.matter }))
+    setCycleMessage('Billing cycle saved.')
+  }
+
   if (loading) return <div className="p-8 text-gray-500">Loading...</div>
   if (!matter) return <div className="p-8 text-gray-500">Matter not found.</div>
 
@@ -108,6 +138,41 @@ export default function MatterDetailPage() {
           {[matter.clients?.name, matter.law_type].filter(Boolean).join(' · ')}
         </p>
       </div>
+
+      <form onSubmit={saveBillingCycle} className="bg-white border border-gray-200 rounded-lg p-5 mb-6">
+        <h2 className="text-lg font-semibold text-gray-900 mb-1">Billing cycle</h2>
+        <p className="text-sm text-gray-500 mb-4">
+          When BillTrack auto-generates this matter's invoice. Quarterly runs in January, April, July and October. Custom means invoices are only created manually.
+        </p>
+        <div className="flex flex-wrap items-end gap-3">
+          <div>
+            <label className="block text-xs text-gray-500 mb-1">Frequency</label>
+            <select value={billingFrequency} onChange={(e) => setBillingFrequency(e.target.value)} className="px-3 py-2 border rounded-md text-sm">
+              <option value="monthly">Monthly</option>
+              <option value="quarterly">Quarterly</option>
+              <option value="custom">Custom (manual only)</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs text-gray-500 mb-1">Day of month (1–28)</label>
+            <input
+              type="number" min="1" max="28" required
+              disabled={billingFrequency === 'custom'}
+              value={billingAnchorDay}
+              onChange={(e) => setBillingAnchorDay(e.target.value)}
+              className="w-24 px-3 py-2 border rounded-md text-sm disabled:bg-gray-50"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={cycleSaving}
+            className="bg-blue-600 text-white px-4 py-2 rounded-md text-sm hover:bg-blue-700 disabled:opacity-50"
+          >
+            {cycleSaving ? 'Saving...' : 'Save billing cycle'}
+          </button>
+          {cycleMessage && <span className="text-sm text-green-700">{cycleMessage}</span>}
+        </div>
+      </form>
 
       {error && <div className="bg-red-50 border border-red-200 rounded-lg p-3 mb-4 text-sm text-red-600">{error}</div>}
 

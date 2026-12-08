@@ -90,6 +90,24 @@ export default function BillTrackPage() {
     setBusyId(null)
   }
 
+  const handleVoid = async (invoice) => {
+    const ok = window.confirm(
+      `Void invoice ${invoice.invoice_number}? This reverses its ledger posting and cannot be undone.`
+    )
+    if (!ok) return
+    setBusyId(invoice.id)
+    clearActionError(invoice.id)
+    const res = await fetch('/api/accounttrack/invoices', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: invoice.id, void: true }),
+    })
+    const result = await res.json()
+    if (!res.ok) setActionError((prev) => ({ ...prev, [invoice.id]: result.error || 'Could not void invoice' }))
+    else await load(statusFilter)
+    setBusyId(null)
+  }
+
   return (
     <div className="p-8 max-w-6xl">
       <div className="flex items-center justify-between mb-1">
@@ -137,6 +155,9 @@ export default function BillTrackPage() {
             const matter = Array.isArray(inv.matters) ? inv.matters[0] : inv.matters
             const client = matter ? (Array.isArray(matter.clients) ? matter.clients[0] : matter.clients) : null
             const canRecordPayment = inv.status !== 'paid' && inv.status !== 'void'
+            // The server refuses to void once any payment is recorded, so
+            // only offer it on unpaid open invoices.
+            const canVoid = inv.status === 'open' && Number(inv.paid_amount || 0) === 0
 
             return (
               <div key={inv.id} className="bg-white border border-gray-200 rounded-lg p-4">
@@ -218,6 +239,16 @@ export default function BillTrackPage() {
                         Record payment
                       </button>
                     </>
+                  )}
+                  {canVoid && (
+                    <button
+                      type="button"
+                      disabled={busyId === inv.id}
+                      onClick={() => handleVoid(inv)}
+                      className="ml-auto text-xs border border-red-300 text-red-600 px-3 py-1.5 rounded-md hover:bg-red-50 disabled:opacity-50"
+                    >
+                      Void invoice
+                    </button>
                   )}
                 </div>
               </div>

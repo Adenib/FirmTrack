@@ -16,6 +16,40 @@ async function getProfile(supabase: Awaited<ReturnType<typeof createServerClient
   return data
 }
 
+// Match a data-driven approval rule and generate the approval chain for
+// a requisition entering the queue. When no rule matches at all, fall
+// back to a single owner-approval step rather than silently skipping
+// approval and auto-approving spend.
+async function createApprovalChain(tenantId: string, requisitionId: string, amount: number | null, departmentId: string | null) {
+  const { data: ruleRows } = await supabaseAdmin
+    .from('procuretrack_approval_rules')
+    .select('*')
+    .eq('tenant_id', tenantId)
+
+  const rules: ApprovalRule[] = (ruleRows || []).map((r) => ({
+    id: r.id,
+    minAmount: Number(r.min_amount),
+    maxAmount: r.max_amount != null ? Number(r.max_amount) : null,
+    departmentId: r.department_id,
+    approverSequence: r.approver_sequence,
+  }))
+
+  const matched = matchApprovalRule(rules, { amount: amount || 0, departmentId })
+  const steps = buildApprovalSteps(
+    matched || { id: 'fallback', minAmount: 0, maxAmount: null, departmentId: null, approverSequence: [{ role: 'owner' }] }
+  )
+
+  await supabaseAdmin.from('procuretrack_approvals').insert(
+    steps.map((s) => ({
+      tenant_id: tenantId,
+      requisition_id: requisitionId,
+      sequence_no: s.sequenceNo,
+      approver_role: s.approverRole,
+    }))
+  )
+  return steps
+}
+
 export async function GET(request: Request) {
   const supabase = await createServerClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -106,40 +140,10 @@ export async function POST(request: Request) {
     .single()
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })
 
-  // Match a data-driven approval rule and generate the approval chain
-  // right away -- a requisition always enters the approval queue on
-  // creation, there's no separate "submit" step for v1. When no rule
-  // matches at all, fall back to a single owner-approval step rather than
-  // silently skipping approval and auto-approving spend.
-  const { data: ruleRows } = await supabaseAdmin
-    .from('procuretrack_approval_rules')
-    .select('*')
-    .eq('tenant_id', profile.tenant_id)
-
-  const rules: ApprovalRule[] = (ruleRows || []).map((r) => ({
-    id: r.id,
-    minAmount: Number(r.min_amount),
-    maxAmount: r.max_amount != null ? Number(r.max_amount) : null,
-    departmentId: r.department_id,
-    approverSequence: r.approver_sequence,
-  }))
-
-  const matched = matchApprovalRule(rules, {
-    amount: estimatedTotalCost || 0,
-    departmentId: department_id || null,
-  })
-  const steps = buildApprovalSteps(
-    matched || { id: 'fallback', minAmount: 0, maxAmount: null, departmentId: null, approverSequence: [{ role: 'owner' }] }
-  )
-
-  await supabaseAdmin.from('procuretrack_approvals').insert(
-    steps.map((s) => ({
-      tenant_id: profile.tenant_id,
-      requisition_id: requisition.id,
-      sequence_no: s.sequenceNo,
-      approver_role: s.approverRole,
-    }))
-  )
+  // A requisition always enters the approval queue on creation, there's
+  // no separate "submit" step for v1 (except auto-generated restock
+  // drafts, which are submitted via PATCH below).
+  const steps = await createApprovalChain(profile.tenant_id, requisition.id, estimatedTotalCost, department_id || null)
 
   await logProcuretrackEvent({
     tenantId: profile.tenant_id, documentType: 'requisition', documentId: requisition.id,
@@ -163,8 +167,8 @@ export async function PATCH(request: Request) {
 
   const body = await request.json()
   const { id } = body
-  if (!id || body.status !== 'cancelled') {
-    return NextResponse.json({ error: 'id is required and status must be "cancelled" (the only self-service update)' }, { status: 400 })
+  if (!id || !['cancelled', 'pending_approval'].includes(body.status)) {
+    return NextResponse.json({ error: 'id is required and status must be "cancelled" or "pending_approval" (submit a draft)' }, { status: 400 })
   }
 
   const { data: existing } = await supabaseAdmin
@@ -179,8 +183,65 @@ export async function PATCH(request: Request) {
   if (existing.requested_by !== user.id && !isApprover) {
     return NextResponse.json({ error: 'Not authorized to cancel this requisition' }, { status: 403 })
   }
-  if (!['pending_approval', 'approved'].includes(existing.status)) {
-    return NextResponse.json({ error: 'Only a pending or approved requisition can be cancelled' }, { status: 400 })
+
+  if (body.status === 'pending_approval') {
+    // Submitting a draft (today only the low-stock auto-generated restock
+    // requests land as drafts). The submitter may correct the quantity
+    // first, since the auto-generated draft defaults to 1.
+    if (existing.status !== 'draft') {
+      return NextResponse.json({ error: 'Only a draft requisition can be submitted' }, { status: 400 })
+    }
+    const quantityNum = body.quantity != null ? Number(body.quantity) : Number(existing.quantity)
+    if (!Number.isFinite(quantityNum) || quantityNum <= 0) {
+      return NextResponse.json({ error: 'quantity must be a positive number' }, { status: 400 })
+    }
+
+    let estimatedUnitCost = existing.estimated_unit_cost != null ? Number(existing.estimated_unit_cost) : null
+    let unitOfMeasure = existing.unit_of_measure
+    if (existing.catalog_item_id && (estimatedUnitCost == null || !unitOfMeasure)) {
+      const { data: catalogItem } = await supabaseAdmin
+        .from('procuretrack_catalog_items')
+        .select('unit_price, unit_of_measure')
+        .eq('id', existing.catalog_item_id)
+        .eq('tenant_id', profile.tenant_id)
+        .single()
+      if (catalogItem) {
+        if (estimatedUnitCost == null && catalogItem.unit_price != null) estimatedUnitCost = Number(catalogItem.unit_price)
+        if (!unitOfMeasure) unitOfMeasure = catalogItem.unit_of_measure
+      }
+    }
+    const estimatedTotalCost = estimatedUnitCost != null ? Math.round(estimatedUnitCost * quantityNum * 100) / 100 : null
+
+    const { data: submitted, error: submitError } = await supabaseAdmin
+      .from('procuretrack_requisitions')
+      .update({
+        status: 'pending_approval',
+        quantity: quantityNum,
+        unit_of_measure: unitOfMeasure,
+        estimated_unit_cost: estimatedUnitCost,
+        estimated_total_cost: estimatedTotalCost,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', id)
+      .eq('status', 'draft')
+      .select()
+      .single()
+    if (submitError || !submitted) {
+      return NextResponse.json({ error: submitError?.message || 'Requisition was already submitted' }, { status: 400 })
+    }
+
+    const steps = await createApprovalChain(profile.tenant_id, id, estimatedTotalCost, existing.department_id || null)
+
+    await logProcuretrackEvent({
+      tenantId: profile.tenant_id, documentType: 'requisition', documentId: id,
+      userId: user.id, eventType: 'submitted', metadata: { approval_steps: steps.length, from_draft: true },
+    })
+
+    return NextResponse.json({ requisition: submitted })
+  }
+
+  if (!['draft', 'pending_approval', 'approved'].includes(existing.status)) {
+    return NextResponse.json({ error: 'Only a draft, pending or approved requisition can be cancelled' }, { status: 400 })
   }
 
   const { data: requisition, error } = await supabaseAdmin
