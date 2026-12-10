@@ -108,7 +108,7 @@ export default function ReconciliationPage() {
         <Link href="/accounttrack" className="text-sm text-blue-600 hover:underline">← AccountTrack</Link>
       </div>
       <p className="text-gray-600 mb-6">
-        Import a bank statement for any cash/bank account and match it against what's already posted.
+        Import a bank statement for any cash/bank account and match it against what&apos;s already posted.
       </p>
 
       <div className="bg-white border border-gray-200 rounded-lg p-4 mb-6">

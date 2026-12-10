@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { startTransition, useEffect, useState } from 'react'
 import Link from 'next/link'
 
 export default function DocTrackSettingsPage() {
@@ -24,7 +24,7 @@ export default function DocTrackSettingsPage() {
   }
 
   useEffect(() => {
-    load()
+    startTransition(() => { load() })
   }, [])
 
   const handleSave = async (e: React.FormEvent) => {

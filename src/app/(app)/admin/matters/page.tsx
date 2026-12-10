@@ -256,14 +256,14 @@ export default function NewMatterPage() {
                 ))}
                 <button type='button' onClick={() => { setShowNewClient(true); setClientResults([]); setSelectedClient(null) }}
                   className='w-full text-left px-4 py-2 text-sm text-blue-600 hover:bg-blue-50 border-t border-gray-100'>
-                  + Create new client: "{clientQuery}"
+                  + Create new client: &quot;{clientQuery}&quot;
                 </button>
               </div>
             )}
             {clientQuery && clientResults.length === 0 && !searching && !selectedClient && !showNewClient && (
               <button type='button' onClick={() => setShowNewClient(true)}
                 className='mt-1 text-xs text-blue-600 hover:underline'>
-                No clients found. Create "{clientQuery}" as a new client?
+                No clients found. Create &quot;{clientQuery}&quot; as a new client?
               </button>
             )}
           </div>

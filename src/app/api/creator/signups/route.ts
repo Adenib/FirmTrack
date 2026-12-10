@@ -42,7 +42,7 @@ export async function GET() {
 
 // Approves a pending signup -- flips is_active to true, the exact flag
 // checked at login (src/app/api/auth/login/route.ts) and on every request
-// (middleware.ts).
+// (proxy.ts).
 export async function PATCH(request: Request) {
   const auth = await requirePrivilegedCreator()
   if (auth.error) return auth.error

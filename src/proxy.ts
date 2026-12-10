@@ -3,20 +3,14 @@ import { createClient } from '@supabase/supabase-js'
 import { NextResponse, type NextRequest } from 'next/server'
 import { decodeJwtIssuedAt } from '@/lib/jwt'
 
-// Service-role, used only for the organizations.mfa_required lookup below
-// -- unlike users.sessions_revoked_at (a self-select policy already
-// proven to work via the session-scoped client elsewhere in this app),
-// there's no confirmed RLS select policy on organizations for a regular
-// tenant member. Reading it through the session-scoped client and having
-// RLS silently return no row would make mfa_required look falsy and fail
-// OPEN (skip enrollment enforcement entirely) -- reading it via the
-// admin client guarantees the real value either way.
+// Tenant security settings are read with the service-role client because
+// regular tenant members may not have an RLS policy to read organizations.
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 )
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request })
 
   const supabase = createServerClient(
@@ -46,7 +40,7 @@ export async function middleware(request: NextRequest) {
   // access token (confirmed empirically -- only token refresh gets
   // blocked), so "sign out everywhere" is enforced here instead: any
   // token issued before sessions_revoked_at is treated as logged out,
-  // caught on this user's very next request through middleware.
+  // caught on this user's very next request through the proxy.
   let sessionRevoked = false
   if (user) {
     const { data: profile } = await supabase.from('users').select('sessions_revoked_at').eq('id', user.id).single()
@@ -123,16 +117,40 @@ export async function middleware(request: NextRequest) {
   // this is what actually enforces MFA; the login route's own mfaStep
   // response only tells the browser where to go first.
   if (user && !sessionRevoked && !exemptFromAuthRedirect) {
-    const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
-    let mfaRedirectPath: string | null = null
+    const { data: aal, error: aalError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
+    if (aalError || !aal) {
+      console.error('Unable to verify session MFA assurance level:', aalError ?? 'No assurance level returned')
+      return NextResponse.json({ error: 'Unable to verify MFA status' }, { status: 503 })
+    }
 
-    if (aal && aal.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') {
+    let mfaRedirectPath: string | null = null
+    if (aal.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') {
       mfaRedirectPath = '/mfa/challenge'
-    } else if (aal && aal.nextLevel === 'aal1') {
-      const { data: profile } = await supabase.from('users').select('tenant_id').eq('id', user.id).single()
-      const { data: org } = await supabase.from('organizations').select('mfa_required').eq('id', profile?.tenant_id).single()
-      if (org?.mfa_required) {
-        mfaRedirectPath = '/mfa/enroll'
+    } else if (aal.nextLevel === 'aal1') {
+      const { data: profile, error: profileError } = await supabase
+        .from('users')
+        .select('tenant_id')
+        .eq('id', user.id)
+        .maybeSingle()
+      if (profileError) {
+        console.error('Unable to verify tenant MFA policy:', profileError)
+        return NextResponse.json({ error: 'Unable to verify MFA policy' }, { status: 503 })
+      }
+
+      if (profile?.tenant_id) {
+        const { data: org, error: orgError } = await supabaseAdmin
+          .from('organizations')
+          .select('mfa_required')
+          .eq('id', profile.tenant_id)
+          .maybeSingle()
+        if (orgError || !org) {
+          console.error('Unable to verify tenant MFA policy:', orgError ?? 'Organization not found')
+          return NextResponse.json({ error: 'Unable to verify MFA policy' }, { status: 503 })
+        }
+
+        if (org.mfa_required) {
+          mfaRedirectPath = '/mfa/enroll'
+        }
       }
     }
 

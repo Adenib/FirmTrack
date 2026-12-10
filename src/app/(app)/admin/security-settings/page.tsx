@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { startTransition, useEffect, useState } from 'react'
 import Link from 'next/link'
 
 export default function SecuritySettingsPage() {
@@ -24,7 +24,7 @@ export default function SecuritySettingsPage() {
   }
 
   useEffect(() => {
-    load()
+    startTransition(() => { load() })
   }, [])
 
   const handleToggle = async (value: boolean) => {

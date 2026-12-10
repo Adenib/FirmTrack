@@ -1021,7 +1021,7 @@ export default function AITrackPage() {
               <div>
                 <label className="block text-xs text-gray-500 mb-1">Visibility</label>
                 <select value={agentForm.visibility} onChange={(e) => setAgentForm((p) => ({ ...p, visibility: e.target.value }))} className="w-full sm:w-64 px-2 py-1.5 border rounded text-sm">
-                  <option value="private">Private -- each staff member's conversation is their own</option>
+                  <option value="private">Private -- each staff member&apos;s conversation is their own</option>
                   <option value="shared">Shared -- any staff member can read any conversation</option>
                 </select>
               </div>

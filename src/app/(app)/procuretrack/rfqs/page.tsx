@@ -1,39 +1,112 @@
-// @ts-nocheck
 'use client'
 
-import { useEffect, useState } from 'react'
+import { startTransition, useEffect, useState, type FormEvent } from 'react'
+
+type Requisition = {
+  id: string
+  item_description: string
+  quantity: number
+}
+
+type Vendor = {
+  id: string
+  name: string
+}
+
+type RfqQuote = {
+  id: string
+  unit_price: number
+  quantity: number
+  total_price: number
+  is_selected: boolean
+  selection_reason: string | null
+  vendor: { name: string } | null
+}
+
+type InvitedVendor = {
+  vendor_id: string
+  vendor: { name: string } | null
+}
+
+type Rfq = {
+  id: string
+  title: string
+  status: string
+  quotes: RfqQuote[] | null
+  invited_vendors: InvitedVendor[] | null
+}
+
+type RfqsResponse = {
+  rfqs?: Rfq[]
+  error?: string
+}
+
+type RequisitionsResponse = {
+  requisitions?: Requisition[]
+  error?: string
+}
+
+type VendorsResponse = {
+  vendors?: Vendor[]
+  error?: string
+}
+
+type MutationResponse = {
+  error?: string
+}
+
+type QuoteForm = {
+  vendorId?: string
+  unitPrice?: string
+  quantity?: string
+}
 
 export default function RfqsPage() {
-  const [rfqs, setRfqs] = useState([])
-  const [requisitions, setRequisitions] = useState([])
-  const [vendors, setVendors] = useState([])
+  const [rfqs, setRfqs] = useState<Rfq[]>([])
+  const [requisitions, setRequisitions] = useState<Requisition[]>([])
+  const [vendors, setVendors] = useState<Vendor[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
   const [requisitionId, setRequisitionId] = useState('')
   const [title, setTitle] = useState('')
-  const [invitedVendorIds, setInvitedVendorIds] = useState([])
+  const [invitedVendorIds, setInvitedVendorIds] = useState<string[]>([])
   const [submitting, setSubmitting] = useState(false)
 
-  const [quoteForms, setQuoteForms] = useState({})
-  const [reasonDrafts, setReasonDrafts] = useState({})
+  const [quoteForms, setQuoteForms] = useState<Record<string, QuoteForm>>({})
+  const [reasonDrafts, setReasonDrafts] = useState<Record<string, string>>({})
 
   const load = async () => {
     setLoading(true)
-    const [rfqRes, reqRes, vendorRes] = await Promise.all([
-      fetch('/api/procuretrack/rfqs').then((r) => r.json()),
-      fetch('/api/procuretrack/requisitions?status=approved').then((r) => r.json()),
-      fetch('/api/procuretrack/vendors?status=active').then((r) => r.json()),
-    ])
-    setRfqs(rfqRes.rfqs || [])
-    setRequisitions(reqRes.requisitions || [])
-    setVendors(vendorRes.vendors || [])
-    setLoading(false)
+    setError('')
+    try {
+      const [rfqRes, reqRes, vendorRes] = await Promise.all([
+        fetch('/api/procuretrack/rfqs'),
+        fetch('/api/procuretrack/requisitions?status=approved'),
+        fetch('/api/procuretrack/vendors?status=active'),
+      ])
+      const [rfqData, reqData, vendorData] = await Promise.all([
+        rfqRes.json() as Promise<RfqsResponse>,
+        reqRes.json() as Promise<RequisitionsResponse>,
+        vendorRes.json() as Promise<VendorsResponse>,
+      ])
+      if (!rfqRes.ok || !reqRes.ok || !vendorRes.ok) {
+        setError(rfqData.error || reqData.error || vendorData.error || 'Could not load RFQs')
+        return
+      }
+      setRfqs(rfqData.rfqs ?? [])
+      setRequisitions(reqData.requisitions ?? [])
+      setVendors(vendorData.vendors ?? [])
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Could not load RFQs')
+    } finally {
+      setLoading(false)
+    }
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => { startTransition(() => { load() }) }, [])
 
-  const submit = async (e) => {
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     setSubmitting(true)
     setError('')
@@ -42,25 +115,25 @@ export default function RfqsPage() {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ requisition_id: requisitionId, title, vendor_ids: invitedVendorIds }),
     })
-    const body = await res.json()
-    if (!res.ok) setError(body.error)
+    const body = await res.json() as MutationResponse
+    if (!res.ok) setError(body.error || 'Could not create RFQ')
     else { setRequisitionId(''); setTitle(''); setInvitedVendorIds([]); await load() }
     setSubmitting(false)
   }
 
-  const recordQuote = async (rfqId) => {
-    const form = quoteForms[rfqId] || {}
+  const recordQuote = async (rfqId: string) => {
+    const form = quoteForms[rfqId] ?? {}
     const res = await fetch(`/api/procuretrack/rfqs/${rfqId}/quotes`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ vendor_id: form.vendorId, unit_price: Number(form.unitPrice), quantity: Number(form.quantity || 1) }),
     })
-    const body = await res.json()
-    if (!res.ok) setError(body.error)
+    const body = await res.json() as MutationResponse
+    if (!res.ok) setError(body.error || 'Could not record quote')
     else { setQuoteForms((s) => ({ ...s, [rfqId]: {} })); await load() }
   }
 
-  const selectQuote = async (rfqId, quoteId) => {
+  const selectQuote = async (rfqId: string, quoteId: string) => {
     const reason = reasonDrafts[quoteId]
     if (!reason) { setError('A selection reason is required'); return }
     const res = await fetch(`/api/procuretrack/rfqs/${rfqId}/quotes`, {
@@ -68,8 +141,8 @@ export default function RfqsPage() {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ quote_id: quoteId, selection_reason: reason }),
     })
-    const body = await res.json()
-    if (!res.ok) setError(body.error)
+    const body = await res.json() as MutationResponse
+    if (!res.ok) setError(body.error || 'Could not select quote')
     else await load()
   }
 

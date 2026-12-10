@@ -20,7 +20,7 @@ export default function MfaEnrollPage() {
     // A unique friendly name per attempt -- Supabase rejects re-enrolling
     // with a name that already exists on an unverified factor, which would
     // otherwise permanently strand anyone who reloads this page or gets
-    // bounced back here before finishing (e.g. a stray middleware redirect).
+    // bounced back here before finishing (e.g. a stray proxy redirect).
     // The stray unverified factor(s) this leaves behind are harmless (only
     // a *verified* factor counts toward aal2) and get pruned server-side
     // once this attempt actually succeeds -- see /api/mfa/enrolled.
@@ -81,7 +81,7 @@ export default function MfaEnrollPage() {
           onClick={() => (window.location.href = '/dashboard')}
           className="w-full bg-brand-blue text-white py-2 rounded-md hover:bg-brand-blue-hover"
         >
-          I've saved these codes -- continue
+          I&apos;ve saved these codes -- continue
         </button>
       </AuthCard>
     )
@@ -102,7 +102,7 @@ export default function MfaEnrollPage() {
           {/* eslint-disable-next-line @next/next/no-img-element -- qrCode is a data: URI from Supabase, not a static asset next/image can optimize */}
           <img src={qrCode} alt="Scan with your authenticator app" className="mx-auto mb-4 w-48 h-48" />
           <p className="text-xs text-gray-500 text-center mb-6">
-            Can't scan it? Enter this code manually: <span className="font-mono">{secret}</span>
+            Can&apos;t scan it? Enter this code manually: <span className="font-mono">{secret}</span>
           </p>
 
           <form onSubmit={handleVerify} className="space-y-4">

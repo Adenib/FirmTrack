@@ -142,7 +142,7 @@ export default function MatterDetailPage() {
       <form onSubmit={saveBillingCycle} className="bg-white border border-gray-200 rounded-lg p-5 mb-6">
         <h2 className="text-lg font-semibold text-gray-900 mb-1">Billing cycle</h2>
         <p className="text-sm text-gray-500 mb-4">
-          When BillTrack auto-generates this matter's invoice. Quarterly runs in January, April, July and October. Custom means invoices are only created manually.
+          When BillTrack auto-generates this matter&apos;s invoice. Quarterly runs in January, April, July and October. Custom means invoices are only created manually.
         </p>
         <div className="flex flex-wrap items-end gap-3">
           <div>

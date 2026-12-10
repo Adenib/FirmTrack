@@ -1,40 +1,107 @@
-// @ts-nocheck
 'use client'
 
-import { useEffect, useState } from 'react'
+import { startTransition, useEffect, useState, type FormEvent } from 'react'
+
+type GoodsReceipt = {
+  id: string
+  received_at: string
+  status: string
+  received_by_user: { email: string } | null
+}
+
+type PurchaseOrderSummary = {
+  id: string
+  po_number: string
+  status: string
+  vendor: { name: string } | null
+}
+
+type PurchaseOrderLine = {
+  id: string
+  description: string
+  quantity: number
+}
+
+type PurchaseOrderDetail = {
+  lines: PurchaseOrderLine[] | null
+}
+
+type ReceiptsResponse = {
+  receipts?: GoodsReceipt[]
+  error?: string
+}
+
+type PurchaseOrdersResponse = {
+  purchaseOrders?: PurchaseOrderSummary[]
+  error?: string
+}
+
+type PurchaseOrderResponse = {
+  po?: PurchaseOrderDetail
+  error?: string
+}
+
+type MutationResponse = {
+  error?: string
+}
 
 export default function GoodsReceiptsPage() {
-  const [receipts, setReceipts] = useState([])
-  const [openPos, setOpenPos] = useState([])
+  const [receipts, setReceipts] = useState<GoodsReceipt[]>([])
+  const [openPos, setOpenPos] = useState<PurchaseOrderSummary[]>([])
   const [selectedPoId, setSelectedPoId] = useState('')
-  const [selectedPo, setSelectedPo] = useState(null)
-  const [lineQuantities, setLineQuantities] = useState({})
+  const [selectedPo, setSelectedPo] = useState<PurchaseOrderDetail | null>(null)
+  const [lineQuantities, setLineQuantities] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
   const load = async () => {
     setLoading(true)
-    const [receiptsRes, poRes] = await Promise.all([
-      fetch('/api/procuretrack/goods-receipts').then((r) => r.json()),
-      fetch('/api/procuretrack/purchase-orders').then((r) => r.json()),
-    ])
-    setReceipts(receiptsRes.receipts || [])
-    setOpenPos((poRes.purchaseOrders || []).filter((p) => ['issued', 'partially_received'].includes(p.status)))
-    setLoading(false)
+    setError('')
+    try {
+      const [receiptsRes, poRes] = await Promise.all([
+        fetch('/api/procuretrack/goods-receipts'),
+        fetch('/api/procuretrack/purchase-orders'),
+      ])
+      const [receiptsData, poData] = await Promise.all([
+        receiptsRes.json() as Promise<ReceiptsResponse>,
+        poRes.json() as Promise<PurchaseOrdersResponse>,
+      ])
+      if (!receiptsRes.ok || !poRes.ok) {
+        setError(receiptsData.error || poData.error || 'Could not load goods receipts and purchase orders')
+        return
+      }
+      setReceipts(receiptsData.receipts ?? [])
+      setOpenPos((poData.purchaseOrders ?? []).filter((po) => ['issued', 'partially_received'].includes(po.status)))
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Could not load goods receipts and purchase orders')
+    } finally {
+      setLoading(false)
+    }
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => { startTransition(() => { load() }) }, [])
 
-  const selectPo = async (poId) => {
+  const selectPo = async (poId: string) => {
     setSelectedPoId(poId)
     setLineQuantities({})
     if (!poId) { setSelectedPo(null); return }
-    const res = await fetch(`/api/procuretrack/purchase-orders?id=${poId}`).then((r) => r.json())
-    setSelectedPo(res.po)
+    try {
+      const res = await fetch(`/api/procuretrack/purchase-orders?id=${encodeURIComponent(poId)}`)
+      const body = await res.json() as PurchaseOrderResponse
+      if (!res.ok) {
+        setError(body.error || 'Could not load purchase order')
+        setSelectedPo(null)
+        return
+      }
+      setSelectedPo(body.po ?? null)
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Could not load purchase order')
+      setSelectedPo(null)
+    }
   }
 
-  const submit = async (e) => {
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     setSubmitting(true)
     setError('')
@@ -47,8 +114,8 @@ export default function GoodsReceiptsPage() {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ po_id: selectedPoId, lines }),
     })
-    const body = await res.json()
-    if (!res.ok) setError(body.error)
+    const body = await res.json() as MutationResponse
+    if (!res.ok) setError(body.error || 'Could not record goods receipt')
     else { setSelectedPoId(''); setSelectedPo(null); setLineQuantities({}); await load() }
     setSubmitting(false)
   }

@@ -1,11 +1,38 @@
-// @ts-nocheck
 'use client'
 
-import { useEffect, useState } from 'react'
+import { startTransition, useEffect, useState, type FormEvent } from 'react'
+import { computeBudgetUsage } from '@/lib/procuretrack/budgets'
+
+type Department = {
+  id: string
+  name: string
+}
+
+type Budget = {
+  id: string
+  department: { name: string } | null
+  period_start: string
+  period_end: string
+  usage: ReturnType<typeof computeBudgetUsage>
+}
+
+type DepartmentsResponse = {
+  departments?: Department[]
+  error?: string
+}
+
+type BudgetsResponse = {
+  budgets?: Budget[]
+  error?: string
+}
+
+type MutationResponse = {
+  error?: string
+}
 
 export default function BudgetsPage() {
-  const [departments, setDepartments] = useState([])
-  const [budgets, setBudgets] = useState([])
+  const [departments, setDepartments] = useState<Department[]>([])
+  const [budgets, setBudgets] = useState<Budget[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -18,31 +45,45 @@ export default function BudgetsPage() {
 
   const load = async () => {
     setLoading(true)
-    const [deptRes, budgetRes] = await Promise.all([
-      fetch('/api/procuretrack/departments').then((r) => r.json()),
-      fetch('/api/procuretrack/budgets').then((r) => r.json()),
-    ])
-    setDepartments(deptRes.departments || [])
-    setBudgets(budgetRes.budgets || [])
-    setLoading(false)
+    setError('')
+    try {
+      const [deptRes, budgetRes] = await Promise.all([
+        fetch('/api/procuretrack/departments'),
+        fetch('/api/procuretrack/budgets'),
+      ])
+      const [deptData, budgetData] = await Promise.all([
+        deptRes.json() as Promise<DepartmentsResponse>,
+        budgetRes.json() as Promise<BudgetsResponse>,
+      ])
+      if (!deptRes.ok || !budgetRes.ok) {
+        setError(deptData.error || budgetData.error || 'Could not load departments and budgets')
+        return
+      }
+      setDepartments(deptData.departments ?? [])
+      setBudgets(budgetData.budgets ?? [])
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Could not load departments and budgets')
+    } finally {
+      setLoading(false)
+    }
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => { startTransition(() => { load() }) }, [])
 
-  const addDepartment = async (e) => {
+  const addDepartment = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     setSubmitting(true)
     setError('')
     const res = await fetch('/api/procuretrack/departments', {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: deptName }),
     })
-    const body = await res.json()
-    if (!res.ok) setError(body.error)
+    const body = await res.json() as MutationResponse
+    if (!res.ok) setError(body.error || 'Could not add department')
     else { setDeptName(''); await load() }
     setSubmitting(false)
   }
 
-  const addBudget = async (e) => {
+  const addBudget = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     setSubmitting(true)
     setError('')
@@ -50,8 +91,8 @@ export default function BudgetsPage() {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ department_id: departmentId, period_start: periodStart, period_end: periodEnd, amount: Number(amount) }),
     })
-    const body = await res.json()
-    if (!res.ok) setError(body.error)
+    const body = await res.json() as MutationResponse
+    if (!res.ok) setError(body.error || 'Could not add budget')
     else { setDepartmentId(''); setPeriodStart(''); setPeriodEnd(''); setAmount(''); await load() }
     setSubmitting(false)
   }

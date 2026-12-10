@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { startTransition, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 
 export default function OrganizationBrandingPage() {
@@ -23,7 +23,7 @@ export default function OrganizationBrandingPage() {
   }
 
   useEffect(() => {
-    load()
+    startTransition(() => { load() })
   }, [])
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {

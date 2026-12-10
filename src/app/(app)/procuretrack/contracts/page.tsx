@@ -1,9 +1,35 @@
-// @ts-nocheck
 'use client'
 
-import { useEffect, useState } from 'react'
+import { startTransition, useEffect, useState, type FormEvent } from 'react'
 
-function expiryBadge(endDate) {
+type Contract = {
+  id: string
+  title: string
+  start_date: string | null
+  end_date: string | null
+  vendor: { name: string } | null
+}
+
+type Vendor = {
+  id: string
+  name: string
+}
+
+type ContractsResponse = {
+  contracts?: Contract[]
+  error?: string
+}
+
+type VendorsResponse = {
+  vendors?: Vendor[]
+  error?: string
+}
+
+type MutationResponse = {
+  error?: string
+}
+
+function expiryBadge(endDate: string | null) {
   if (!endDate) return null
   const days = Math.round((new Date(endDate).getTime() - Date.now()) / (24 * 60 * 60 * 1000))
   if (days < 0) return <span className="text-xs px-2 py-1 rounded-full bg-red-100 text-red-600">Expired</span>
@@ -12,8 +38,8 @@ function expiryBadge(endDate) {
 }
 
 export default function ContractsPage() {
-  const [contracts, setContracts] = useState([])
-  const [vendors, setVendors] = useState([])
+  const [contracts, setContracts] = useState<Contract[]>([])
+  const [vendors, setVendors] = useState<Vendor[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -25,18 +51,32 @@ export default function ContractsPage() {
 
   const load = async () => {
     setLoading(true)
-    const [contractsRes, vendorsRes] = await Promise.all([
-      fetch('/api/procuretrack/contracts').then((r) => r.json()),
-      fetch('/api/procuretrack/vendors').then((r) => r.json()),
-    ])
-    setContracts(contractsRes.contracts || [])
-    setVendors(vendorsRes.vendors || [])
-    setLoading(false)
+    setError('')
+    try {
+      const [contractsRes, vendorsRes] = await Promise.all([
+        fetch('/api/procuretrack/contracts'),
+        fetch('/api/procuretrack/vendors'),
+      ])
+      const [contractsData, vendorsData] = await Promise.all([
+        contractsRes.json() as Promise<ContractsResponse>,
+        vendorsRes.json() as Promise<VendorsResponse>,
+      ])
+      if (!contractsRes.ok || !vendorsRes.ok) {
+        setError(contractsData.error || vendorsData.error || 'Could not load contracts and vendors')
+        return
+      }
+      setContracts(contractsData.contracts ?? [])
+      setVendors(vendorsData.vendors ?? [])
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Could not load contracts and vendors')
+    } finally {
+      setLoading(false)
+    }
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => { startTransition(() => { load() }) }, [])
 
-  const submit = async (e) => {
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     setSubmitting(true)
     setError('')
@@ -44,8 +84,8 @@ export default function ContractsPage() {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ title, vendor_id: vendorId, start_date: startDate || null, end_date: endDate || null }),
     })
-    const body = await res.json()
-    if (!res.ok) setError(body.error)
+    const body = await res.json() as MutationResponse
+    if (!res.ok) setError(body.error || 'Could not create contract')
     else { setTitle(''); setVendorId(''); setStartDate(''); setEndDate(''); await load() }
     setSubmitting(false)
   }

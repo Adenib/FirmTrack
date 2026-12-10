@@ -156,7 +156,7 @@ export default function SalesClient() {
   return (
     <div className="p-8">
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Sales Chat</h1>
-      <p className="text-gray-600 mb-6">Leads from "Chat with Sales" on the public site.</p>
+      <p className="text-gray-600 mb-6">Leads from &quot;Chat with Sales&quot; on the public site.</p>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div>

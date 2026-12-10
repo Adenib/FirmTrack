@@ -457,7 +457,7 @@ export default function LawyersPage() {
 
       <h2 className="text-xl font-bold text-gray-900 mt-10 mb-1">Internal cost rates</h2>
       <p className="text-gray-600 mb-6">
-        Used only for AccountTrack Profitability's internal cost math — never real salary data. Set a rate per
+        Used only for AccountTrack Profitability&apos;s internal cost math — never real salary data. Set a rate per
         grade, or override for an individual lawyer. Rates are effective-dated: a new rate never changes
         profitability already recorded before its effective date.
       </p>

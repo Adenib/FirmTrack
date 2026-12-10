@@ -1,7 +1,7 @@
 // @ts-nocheck
 'use client'
 
-import { useEffect, useState } from 'react'
+import { startTransition, useEffect, useState } from 'react'
 import Link from 'next/link'
 
 export default function BillTrackSettingsPage() {
@@ -32,7 +32,7 @@ export default function BillTrackSettingsPage() {
   }
 
   useEffect(() => {
-    load()
+    startTransition(() => { load() })
   }, [])
 
   const handleSave = async (e) => {

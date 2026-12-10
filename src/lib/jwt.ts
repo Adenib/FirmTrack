@@ -1,8 +1,7 @@
 // No signature verification here -- the token was already cryptographically
 // validated by supabase.auth.getUser() elsewhere in the same request; this
 // only reads an extra claim (issued-at) from a token already trusted.
-// atob() rather than Buffer since this runs in middleware's Edge Runtime,
-// which doesn't have Node's Buffer.
+// atob() keeps JWT payload decoding independent of Node-specific Buffer APIs.
 export function decodeJwtIssuedAt(token: string): number | null {
   try {
     const payload = token.split('.')[1]

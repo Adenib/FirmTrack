@@ -1,12 +1,87 @@
-// @ts-nocheck
 'use client'
 
-import { useEffect, useState } from 'react'
+import { startTransition, useEffect, useState, type FormEvent } from 'react'
 
 const APPROVER_ROLES = ['owner', 'admin', 'manager']
 const AMENDABLE_STATUSES = ['issued', 'partially_received']
 
-const statusColor = {
+type PurchaseOrder = {
+  id: string
+  po_number: string
+  vendor_id: string | null
+  department_id: string | null
+  total_amount: number
+  currency: string | null
+  status: string
+  vendor: { name: string } | null
+  department: { name: string } | null
+}
+
+type AwardedRfq = {
+  id: string
+  title: string
+  status: string
+}
+
+type Vendor = {
+  id: string
+  name: string
+}
+
+type Department = {
+  id: string
+  name: string
+}
+
+type PurchaseOrderAmendment = {
+  id: string
+  amendment_number: number
+  created_at: string
+  changes: Record<string, unknown>
+  reason: string
+}
+
+type PurchaseOrderChanges = {
+  vendor_id?: string
+  department_id?: string | null
+  total_amount?: number
+  currency?: string
+}
+
+type PurchaseOrdersResponse = {
+  purchaseOrders?: PurchaseOrder[]
+  error?: string
+}
+
+type RfqsResponse = {
+  rfqs?: AwardedRfq[]
+  error?: string
+}
+
+type VendorsResponse = {
+  vendors?: Vendor[]
+  error?: string
+}
+
+type DepartmentsResponse = {
+  departments?: Department[]
+  error?: string
+}
+
+type LayoutDataResponse = {
+  profile?: { role?: string | null } | null
+}
+
+type AmendmentsResponse = {
+  amendments?: PurchaseOrderAmendment[]
+  error?: string
+}
+
+type MutationResponse = {
+  error?: string
+}
+
+const statusColor: Record<string, string> = {
   draft: 'bg-gray-100 text-gray-600',
   issued: 'bg-blue-100 text-blue-700',
   partially_received: 'bg-amber-100 text-amber-700',
@@ -16,10 +91,10 @@ const statusColor = {
 }
 
 export default function PurchaseOrdersPage() {
-  const [purchaseOrders, setPurchaseOrders] = useState([])
-  const [awardedRfqs, setAwardedRfqs] = useState([])
-  const [vendors, setVendors] = useState([])
-  const [departments, setDepartments] = useState([])
+  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>([])
+  const [awardedRfqs, setAwardedRfqs] = useState<AwardedRfq[]>([])
+  const [vendors, setVendors] = useState<Vendor[]>([])
+  const [departments, setDepartments] = useState<Department[]>([])
   const [role, setRole] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -32,7 +107,7 @@ export default function PurchaseOrdersPage() {
   const [submitting, setSubmitting] = useState(false)
 
   // Amendment form (one PO at a time)
-  const [amendingId, setAmendingId] = useState(null)
+  const [amendingId, setAmendingId] = useState<string | null>(null)
   const [amendVendorId, setAmendVendorId] = useState('')
   const [amendDepartmentId, setAmendDepartmentId] = useState('')
   const [amendTotal, setAmendTotal] = useState('')
@@ -40,41 +115,61 @@ export default function PurchaseOrdersPage() {
   const [amendReason, setAmendReason] = useState('')
   const [amendError, setAmendError] = useState('')
   const [amendSaving, setAmendSaving] = useState(false)
-  const [historyByPo, setHistoryByPo] = useState({})
+  const [historyByPo, setHistoryByPo] = useState<Record<string, PurchaseOrderAmendment[] | undefined>>({})
 
   const load = async () => {
     setLoading(true)
-    const [poRes, rfqRes, vendorRes, deptRes, layoutRes] = await Promise.all([
-      fetch('/api/procuretrack/purchase-orders').then((r) => r.json()),
-      fetch('/api/procuretrack/rfqs?status=awarded').then((r) => r.json()).catch(() => ({ rfqs: [] })),
-      fetch('/api/procuretrack/vendors?status=active').then((r) => r.json()),
-      fetch('/api/procuretrack/departments').then((r) => r.json()).catch(() => ({ departments: [] })),
-      fetch('/api/layout-data').then((r) => r.json()).catch(() => ({})),
-    ])
-    setPurchaseOrders(poRes.purchaseOrders || [])
-    setAwardedRfqs((rfqRes.rfqs || []).filter((r) => r.status === 'awarded'))
-    setVendors(vendorRes.vendors || [])
-    setDepartments(deptRes.departments || [])
-    setRole(layoutRes.profile?.role || '')
-    setLoading(false)
+    setError('')
+    try {
+      const [poRes, rfqRes, vendorRes, deptRes, layoutRes] = await Promise.all([
+        fetch('/api/procuretrack/purchase-orders'),
+        fetch('/api/procuretrack/rfqs?status=awarded'),
+        fetch('/api/procuretrack/vendors?status=active'),
+        fetch('/api/procuretrack/departments'),
+        fetch('/api/layout-data'),
+      ])
+      const [poData, rfqData, vendorData, deptData, layoutData] = await Promise.all([
+        poRes.json() as Promise<PurchaseOrdersResponse>,
+        rfqRes.json() as Promise<RfqsResponse>,
+        vendorRes.json() as Promise<VendorsResponse>,
+        deptRes.json() as Promise<DepartmentsResponse>,
+        layoutRes.json() as Promise<LayoutDataResponse>,
+      ])
+      if (!poRes.ok || !rfqRes.ok || !vendorRes.ok || !deptRes.ok || !layoutRes.ok) {
+        setError(
+          poData.error || rfqData.error || vendorData.error || deptData.error ||
+          'Could not load purchase-order data'
+        )
+        return
+      }
+      setPurchaseOrders(poData.purchaseOrders ?? [])
+      setAwardedRfqs((rfqData.rfqs ?? []).filter((rfq) => rfq.status === 'awarded'))
+      setVendors(vendorData.vendors ?? [])
+      setDepartments(deptData.departments ?? [])
+      setRole(layoutData.profile?.role || '')
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Could not load purchase-order data')
+    } finally {
+      setLoading(false)
+    }
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => { startTransition(() => { load() }) }, [])
 
-  const submitFromRfq = async (e) => {
+  const submitFromRfq = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     setSubmitting(true)
     setError('')
     const res = await fetch('/api/procuretrack/purchase-orders', {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ rfq_id: rfqId }),
     })
-    const body = await res.json()
-    if (!res.ok) setError(body.error)
+    const body = await res.json() as MutationResponse
+    if (!res.ok) setError(body.error || 'Could not issue purchase order')
     else { setRfqId(''); await load() }
     setSubmitting(false)
   }
 
-  const submitDirect = async (e) => {
+  const submitDirect = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     setSubmitting(true)
     setError('')
@@ -86,20 +181,24 @@ export default function PurchaseOrdersPage() {
         lines: [{ description: lineDescription, quantity: Number(lineQuantity), unit_price: Number(lineUnitPrice) }],
       }),
     })
-    const body = await res.json()
-    if (!res.ok) setError(body.error)
+    const body = await res.json() as MutationResponse
+    if (!res.ok) setError(body.error || 'Could not issue purchase order')
     else { setVendorId(''); setLineDescription(''); setLineQuantity('1'); setLineUnitPrice(''); await load() }
     setSubmitting(false)
   }
 
-  const cancelPo = async (id) => {
+  const cancelPo = async (id: string) => {
     const res = await fetch('/api/procuretrack/purchase-orders', {
       method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, status: 'cancelled' }),
     })
     if (res.ok) await load()
+    else {
+      const body = await res.json() as MutationResponse
+      setError(body.error || 'Could not cancel purchase order')
+    }
   }
 
-  const openAmend = (po) => {
+  const openAmend = (po: PurchaseOrder) => {
     setAmendingId(po.id)
     setAmendVendorId(po.vendor_id || '')
     setAmendDepartmentId(po.department_id || '')
@@ -109,11 +208,11 @@ export default function PurchaseOrdersPage() {
     setAmendError('')
   }
 
-  const submitAmend = async (e, po) => {
+  const submitAmend = async (e: FormEvent<HTMLFormElement>, po: PurchaseOrder) => {
     e.preventDefault()
     // Send only the fields that actually changed -- the server records
     // exactly what's in `changes` on the amendment row.
-    const changes = {}
+    const changes: PurchaseOrderChanges = {}
     if (amendVendorId && amendVendorId !== (po.vendor_id || '')) changes.vendor_id = amendVendorId
     if (amendDepartmentId !== (po.department_id || '')) changes.department_id = amendDepartmentId || null
     if (amendTotal !== '' && Number(amendTotal) !== Number(po.total_amount)) changes.total_amount = Number(amendTotal)
@@ -129,7 +228,7 @@ export default function PurchaseOrdersPage() {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ changes, reason: amendReason }),
     })
-    const body = await res.json()
+    const body = await res.json() as MutationResponse
     setAmendSaving(false)
     if (!res.ok) {
       setAmendError(body.error || 'Could not amend purchase order')
@@ -140,14 +239,18 @@ export default function PurchaseOrdersPage() {
     await load()
   }
 
-  const toggleHistory = async (poId) => {
+  const toggleHistory = async (poId: string) => {
     if (historyByPo[poId]) {
       setHistoryByPo((prev) => ({ ...prev, [poId]: undefined }))
       return
     }
     const res = await fetch(`/api/procuretrack/purchase-orders/${poId}/amendments`)
-    const body = await res.json()
-    setHistoryByPo((prev) => ({ ...prev, [poId]: res.ok ? body.amendments || [] : [] }))
+    const body = await res.json() as AmendmentsResponse
+    if (!res.ok) {
+      setError(body.error || 'Could not load amendment history')
+      return
+    }
+    setHistoryByPo((prev) => ({ ...prev, [poId]: body.amendments ?? [] }))
   }
 
   const isApprover = APPROVER_ROLES.includes(role)
@@ -207,7 +310,7 @@ export default function PurchaseOrdersPage() {
 
               {amendingId === po.id && (
                 <form onSubmit={(e) => submitAmend(e, po)} className="mt-3 pt-3 border-t border-gray-100 space-y-2">
-                  <p className="text-xs text-gray-500">Change any of these, then give a reason. Line items can't be amended; raise a new PO for that.</p>
+                  <p className="text-xs text-gray-500">Change any of these, then give a reason. Line items can&apos;t be amended; raise a new PO for that.</p>
                   <div className="grid grid-cols-2 gap-2">
                     <select value={amendVendorId} onChange={(e) => setAmendVendorId(e.target.value)} className="border border-gray-300 rounded-md px-3 py-2 text-sm">
                       {!vendors.some((v) => v.id === po.vendor_id) && po.vendor_id && <option value={po.vendor_id}>{po.vendor?.name || 'Current vendor'}</option>}
@@ -233,9 +336,9 @@ export default function PurchaseOrdersPage() {
 
               {historyByPo[po.id] && (
                 <div className="mt-3 pt-3 border-t border-gray-100 space-y-1">
-                  {historyByPo[po.id].length === 0 ? (
+                  {historyByPo[po.id]?.length === 0 ? (
                     <p className="text-xs text-gray-500">No amendments.</p>
-                  ) : historyByPo[po.id].map((a) => (
+                  ) : historyByPo[po.id]?.map((a) => (
                     <p key={a.id} className="text-xs text-gray-600">
                       #{a.amendment_number} · {new Date(a.created_at).toLocaleDateString()} · {Object.keys(a.changes || {}).join(', ')} -- {a.reason}
                     </p>

@@ -17,6 +17,11 @@ const LEGAL_SLUGS = [
 ];
 
 const nextConfig: NextConfig = {
+  // Use only production route types during `next build`; the shared dev type
+  // directory can contain stale or partially-written files on Windows.
+  typescript: {
+    tsconfigPath: process.env.NODE_ENV === 'production' ? 'tsconfig.build.json' : 'tsconfig.json',
+  },
   // @sparticuz/chromium's compressed browser binaries are loaded via a
   // runtime-constructed path, so Next.js's static file-tracing analysis
   // misses them and they don't make it into the serverless function
@@ -101,7 +106,7 @@ const nextConfig: NextConfig = {
   },
   // Applies to every response Next.js serves, static/prerendered pages
   // included. A per-request CSP nonce (the stricter, more common approach)
-  // was tried first in middleware.ts and reverted -- several of this app's
+  // was tried first in proxy.ts and reverted -- several of this app's
   // pages (login, register, most of HRTrack) are statically prerendered,
   // and a nonce baked into cached HTML at prerender time will never match
   // a fresh nonce middleware generates on a later request, silently

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { startTransition, useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import type { UserIdentity } from '@supabase/supabase-js'
 import { oauthScopesFor } from '@/lib/microsoft-graph/scopes'
@@ -48,7 +48,9 @@ export default function AccountPage() {
   }
 
   useEffect(() => {
-    load()
+    startTransition(() => {
+      void load()
+    })
   }, [])
 
   const handleConnect = async (provider: 'google' | 'azure') => {

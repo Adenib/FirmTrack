@@ -1,9 +1,56 @@
-// @ts-nocheck
 'use client'
 
-import { useEffect, useState } from 'react'
+import { startTransition, useEffect, useState, type FormEvent } from 'react'
+import type { ThreeWayMatchResult } from '@/lib/procuretrack/three-way-match'
 
-const statusColor = {
+type Invoice = {
+  id: string
+  invoice_number: string
+  total_amount: number
+  status: string
+  vendor: { name: string } | null
+  po: { po_number: string } | null
+  match_result: ThreeWayMatchResult | null
+}
+
+type PurchaseOrderSummary = {
+  id: string
+  po_number: string
+  status: string
+  vendor: { name: string } | null
+}
+
+type PurchaseOrderLine = {
+  id: string
+  description: string
+  quantity: number
+  unit_price: number
+}
+
+type PurchaseOrderDetail = {
+  lines: PurchaseOrderLine[] | null
+}
+
+type InvoicesResponse = {
+  invoices?: Invoice[]
+  error?: string
+}
+
+type PurchaseOrdersResponse = {
+  purchaseOrders?: PurchaseOrderSummary[]
+  error?: string
+}
+
+type PurchaseOrderResponse = {
+  po?: PurchaseOrderDetail
+  error?: string
+}
+
+type MutationResponse = {
+  error?: string
+}
+
+const statusColor: Record<string, string> = {
   pending_match: 'bg-gray-100 text-gray-600',
   matched: 'bg-green-100 text-green-700',
   mismatched: 'bg-red-100 text-red-600',
@@ -13,41 +60,68 @@ const statusColor = {
 }
 
 export default function InvoicesPage() {
-  const [invoices, setInvoices] = useState([])
-  const [purchaseOrders, setPurchaseOrders] = useState([])
+  const [invoices, setInvoices] = useState<Invoice[]>([])
+  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrderSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
   const [poId, setPoId] = useState('')
-  const [selectedPo, setSelectedPo] = useState(null)
+  const [selectedPo, setSelectedPo] = useState<PurchaseOrderDetail | null>(null)
   const [invoiceNumber, setInvoiceNumber] = useState('')
   const [invoiceDate, setInvoiceDate] = useState('')
-  const [lineQuantities, setLineQuantities] = useState({})
+  const [lineQuantities, setLineQuantities] = useState<Record<string, string>>({})
   const [submitting, setSubmitting] = useState(false)
-  const [reviewNotes, setReviewNotes] = useState({})
+  const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({})
 
   const load = async () => {
     setLoading(true)
-    const [invRes, poRes] = await Promise.all([
-      fetch('/api/procuretrack/invoices').then((r) => r.json()),
-      fetch('/api/procuretrack/purchase-orders').then((r) => r.json()),
-    ])
-    setInvoices(invRes.invoices || [])
-    setPurchaseOrders((poRes.purchaseOrders || []).filter((p) => ['issued', 'partially_received', 'received'].includes(p.status)))
-    setLoading(false)
+    setError('')
+    try {
+      const [invRes, poRes] = await Promise.all([
+        fetch('/api/procuretrack/invoices'),
+        fetch('/api/procuretrack/purchase-orders'),
+      ])
+      const [invoiceData, poData] = await Promise.all([
+        invRes.json() as Promise<InvoicesResponse>,
+        poRes.json() as Promise<PurchaseOrdersResponse>,
+      ])
+      if (!invRes.ok || !poRes.ok) {
+        setError(invoiceData.error || poData.error || 'Could not load invoices and purchase orders')
+        return
+      }
+      setInvoices(invoiceData.invoices ?? [])
+      setPurchaseOrders((poData.purchaseOrders ?? []).filter((po) =>
+        ['issued', 'partially_received', 'received'].includes(po.status)
+      ))
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Could not load invoices and purchase orders')
+    } finally {
+      setLoading(false)
+    }
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => { startTransition(() => { load() }) }, [])
 
-  const selectPo = async (id) => {
+  const selectPo = async (id: string) => {
     setPoId(id)
     setLineQuantities({})
     if (!id) { setSelectedPo(null); return }
-    const res = await fetch(`/api/procuretrack/purchase-orders?id=${id}`).then((r) => r.json())
-    setSelectedPo(res.po)
+    try {
+      const res = await fetch(`/api/procuretrack/purchase-orders?id=${encodeURIComponent(id)}`)
+      const body = await res.json() as PurchaseOrderResponse
+      if (!res.ok) {
+        setError(body.error || 'Could not load purchase order')
+        setSelectedPo(null)
+        return
+      }
+      setSelectedPo(body.po ?? null)
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Could not load purchase order')
+      setSelectedPo(null)
+    }
   }
 
-  const submit = async (e) => {
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     setSubmitting(true)
     setError('')
@@ -59,19 +133,19 @@ export default function InvoicesPage() {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ po_id: poId, invoice_number: invoiceNumber, invoice_date: invoiceDate, lines }),
     })
-    const body = await res.json()
-    if (!res.ok) setError(body.error)
+    const body = await res.json() as MutationResponse
+    if (!res.ok) setError(body.error || 'Could not capture invoice')
     else { setPoId(''); setSelectedPo(null); setInvoiceNumber(''); setInvoiceDate(''); setLineQuantities({}); await load() }
     setSubmitting(false)
   }
 
-  const review = async (id, status) => {
+  const review = async (id: string, status: 'approved' | 'rejected') => {
     const res = await fetch('/api/procuretrack/invoices', {
       method: 'PATCH', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ id, status, review_note: reviewNotes[id] || null }),
     })
-    const body = await res.json()
-    if (!res.ok) setError(body.error)
+    const body = await res.json() as MutationResponse
+    if (!res.ok) setError(body.error || 'Could not update invoice review')
     else await load()
   }
 

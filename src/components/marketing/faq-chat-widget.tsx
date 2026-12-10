@@ -208,7 +208,7 @@ export default function FaqChatWidget() {
                 &larr; Back
               </button>
               <p className="text-sm text-gray-600 mb-3">
-                Tell us a bit about yourself and we'll connect you with sales.
+                Tell us a bit about yourself and we&apos;ll connect you with sales.
               </p>
               <form onSubmit={submitSalesForm} className="space-y-2">
                 <input

@@ -128,7 +128,7 @@ export async function POST(request: Request) {
     // Password was correct and the account is active -- but that's only
     // aal1. Check whether a second factor still needs completing (or
     // enrolling for the first time) before this counts as fully logged
-    // in; middleware.ts enforces this same check on every subsequent
+    // in; proxy.ts enforces this same check on every subsequent
     // request, so this is just what tells the login page where to send
     // the browser next, not the actual enforcement.
     const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()

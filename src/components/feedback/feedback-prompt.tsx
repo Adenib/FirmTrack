@@ -63,7 +63,7 @@ export default function FeedbackPrompt() {
           </div>
         ) : (
           <>
-            <h2 className="text-lg font-bold text-gray-900 mb-1">How's FirmTrack working for you?</h2>
+            <h2 className="text-lg font-bold text-gray-900 mb-1">How&apos;s FirmTrack working for you?</h2>
             <p className="text-sm text-gray-500 mb-4">Your rating helps us know what to fix next.</p>
 
             <div className="flex items-center justify-center gap-1 mb-4">

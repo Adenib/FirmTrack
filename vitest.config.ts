@@ -15,6 +15,8 @@ export default defineConfig({
     // parallel, CPU contention can push a single launch well past 20s.
     testTimeout: 60000,
     hookTimeout: 30000,
+    // Integration suites create real Supabase tenants and share one HTTP server.
+    maxWorkers: 2,
     include: ['tests/**/*.test.ts'],
   },
   resolve: {

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { startTransition, useEffect, useState } from 'react'
 import Link from 'next/link'
 
 export default function TimeTrackSettingsPage() {
@@ -24,7 +24,7 @@ export default function TimeTrackSettingsPage() {
   }
 
   useEffect(() => {
-    load()
+    startTransition(() => { load() })
   }, [])
 
   const handleSave = async (e: React.FormEvent) => {

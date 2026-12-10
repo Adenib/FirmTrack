@@ -62,7 +62,7 @@ export default function CompleteSignupPage() {
     <AuthCard>
       <h1 className="text-2xl font-bold mb-2 text-center">One more step</h1>
       <p className="text-sm text-gray-600 mb-6 text-center">
-        You're signed in as {email || '...'}. What's your organization called?
+        You&apos;re signed in as {email || '...'}. What&apos;s your organization called?
       </p>
 
       {loading ? (

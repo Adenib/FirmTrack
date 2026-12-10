@@ -39,7 +39,7 @@ export async function POST(request: Request) {
     // is_active starts false -- every new signup is created pending until
     // a FirmTrack team member approves it via the Creator Console
     // (src/app/creator/signups/). Enforced at login (src/app/api/auth/login/route.ts)
-    // and on every request (middleware.ts). Creator Console staff can pause
+    // and on every request (proxy.ts). Creator Console staff can pause
     // this gate (src/lib/signup-gate.ts) -- while paused, new orgs are
     // activated immediately instead of joining the pending queue; orgs
     // already pending from before a pause are unaffected.

@@ -185,4 +185,36 @@ describe('MFA (TOTP)', () => {
     expect(events?.[0].metadata.method).toBe('admin')
     expect(events?.[0].user_id).toBe(tenant.userId)
   })
+
+  it('requires an unenrolled tenant user to enroll when the organization requires MFA', async () => {
+    const { data: org, error: readError } = await supabaseAdmin
+      .from('organizations')
+      .select('mfa_required')
+      .eq('id', tenant.tenantId)
+      .single()
+    expect(readError).toBeNull()
+    expect(org).toBeTruthy()
+
+    const previousRequirement = org!.mfa_required
+    const { error: updateError } = await supabaseAdmin
+      .from('organizations')
+      .update({ mfa_required: true })
+      .eq('id', tenant.tenantId)
+    expect(updateError).toBeNull()
+
+    try {
+      const { fetch: staffFetch, mfaStep } = await loginFetch(staff.email, TEST_PASSWORD)
+      expect(mfaStep).toBe('enroll')
+
+      const response = await staffFetch('/dashboard', { redirect: 'manual' })
+      expect(response.status).toBe(307)
+      expect(new URL(response.headers.get('location')!, APP_URL).pathname).toBe('/mfa/enroll')
+    } finally {
+      const { error: restoreError } = await supabaseAdmin
+        .from('organizations')
+        .update({ mfa_required: previousRequirement })
+        .eq('id', tenant.tenantId)
+      expect(restoreError).toBeNull()
+    }
+  })
 })

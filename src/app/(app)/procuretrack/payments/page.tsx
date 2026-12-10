@@ -1,11 +1,39 @@
-// @ts-nocheck
 'use client'
 
-import { useEffect, useState } from 'react'
+import { startTransition, useEffect, useState, type FormEvent } from 'react'
+
+type Payment = {
+  id: string
+  amount: number
+  paid_at: string
+  reference: string | null
+  invoice: { invoice_number: string } | null
+}
+
+type Invoice = {
+  id: string
+  invoice_number: string
+  total_amount: number
+  status: string
+}
+
+type PaymentsResponse = {
+  payments?: Payment[]
+  error?: string
+}
+
+type InvoicesResponse = {
+  invoices?: Invoice[]
+  error?: string
+}
+
+type MutationResponse = {
+  error?: string
+}
 
 export default function PaymentsPage() {
-  const [payments, setPayments] = useState([])
-  const [payableInvoices, setPayableInvoices] = useState([])
+  const [payments, setPayments] = useState<Payment[]>([])
+  const [payableInvoices, setPayableInvoices] = useState<Invoice[]>([])
   const [invoiceId, setInvoiceId] = useState('')
   const [paymentMethod, setPaymentMethod] = useState('')
   const [reference, setReference] = useState('')
@@ -15,18 +43,32 @@ export default function PaymentsPage() {
 
   const load = async () => {
     setLoading(true)
-    const [payRes, invRes] = await Promise.all([
-      fetch('/api/procuretrack/payments').then((r) => r.json()),
-      fetch('/api/procuretrack/invoices').then((r) => r.json()),
-    ])
-    setPayments(payRes.payments || [])
-    setPayableInvoices((invRes.invoices || []).filter((i) => ['matched', 'approved'].includes(i.status)))
-    setLoading(false)
+    setError('')
+    try {
+      const [payRes, invRes] = await Promise.all([
+        fetch('/api/procuretrack/payments'),
+        fetch('/api/procuretrack/invoices'),
+      ])
+      const [payData, invData] = await Promise.all([
+        payRes.json() as Promise<PaymentsResponse>,
+        invRes.json() as Promise<InvoicesResponse>,
+      ])
+      if (!payRes.ok || !invRes.ok) {
+        setError(payData.error || invData.error || 'Could not load payments and invoices')
+        return
+      }
+      setPayments(payData.payments ?? [])
+      setPayableInvoices((invData.invoices ?? []).filter((invoice) => ['matched', 'approved'].includes(invoice.status)))
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Could not load payments and invoices')
+    } finally {
+      setLoading(false)
+    }
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => { startTransition(() => { load() }) }, [])
 
-  const submit = async (e) => {
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     setSubmitting(true)
     setError('')
@@ -34,8 +76,8 @@ export default function PaymentsPage() {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ invoice_id: invoiceId, payment_method: paymentMethod || null, reference: reference || null }),
     })
-    const body = await res.json()
-    if (!res.ok) setError(body.error)
+    const body = await res.json() as MutationResponse
+    if (!res.ok) setError(body.error || 'Could not record payment')
     else { setInvoiceId(''); setPaymentMethod(''); setReference(''); await load() }
     setSubmitting(false)
   }

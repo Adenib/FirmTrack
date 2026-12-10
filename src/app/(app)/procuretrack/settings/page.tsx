@@ -1,14 +1,50 @@
-// @ts-nocheck
 'use client'
 
-import { useEffect, useState } from 'react'
+import { startTransition, useEffect, useState, type FormEvent } from 'react'
 
 const ROLES = ['manager', 'accounts', 'admin', 'owner']
 
+type Department = {
+  id: string
+  name: string
+}
+
+type Vendor = {
+  id: string
+  name: string
+}
+
+type ApprovalRule = {
+  id: string
+  min_amount: number
+  max_amount: number | null
+  department: { name: string } | null
+  approver_sequence: { role: string }[]
+}
+
+type ApprovalRulesResponse = {
+  rules?: ApprovalRule[]
+  error?: string
+}
+
+type DepartmentsResponse = {
+  departments?: Department[]
+  error?: string
+}
+
+type VendorsResponse = {
+  vendors?: Vendor[]
+  error?: string
+}
+
+type MutationResponse = {
+  error?: string
+}
+
 export default function ProcureTrackSettingsPage() {
-  const [rules, setRules] = useState([])
-  const [departments, setDepartments] = useState([])
-  const [vendors, setVendors] = useState([])
+  const [rules, setRules] = useState<ApprovalRule[]>([])
+  const [departments, setDepartments] = useState<Department[]>([])
+  const [vendors, setVendors] = useState<Vendor[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
@@ -25,20 +61,35 @@ export default function ProcureTrackSettingsPage() {
 
   const load = async () => {
     setLoading(true)
-    const [ruleRes, deptRes, vendorRes] = await Promise.all([
-      fetch('/api/procuretrack/approval-rules').then((r) => r.json()),
-      fetch('/api/procuretrack/departments').then((r) => r.json()),
-      fetch('/api/procuretrack/vendors').then((r) => r.json()),
-    ])
-    setRules(ruleRes.rules || [])
-    setDepartments(deptRes.departments || [])
-    setVendors(vendorRes.vendors || [])
-    setLoading(false)
+    setError('')
+    try {
+      const [ruleRes, deptRes, vendorRes] = await Promise.all([
+        fetch('/api/procuretrack/approval-rules'),
+        fetch('/api/procuretrack/departments'),
+        fetch('/api/procuretrack/vendors'),
+      ])
+      const [ruleData, deptData, vendorData] = await Promise.all([
+        ruleRes.json() as Promise<ApprovalRulesResponse>,
+        deptRes.json() as Promise<DepartmentsResponse>,
+        vendorRes.json() as Promise<VendorsResponse>,
+      ])
+      if (!ruleRes.ok || !deptRes.ok || !vendorRes.ok) {
+        setError(ruleData.error || deptData.error || vendorData.error || 'Could not load procurement settings')
+        return
+      }
+      setRules(ruleData.rules ?? [])
+      setDepartments(deptData.departments ?? [])
+      setVendors(vendorData.vendors ?? [])
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Could not load procurement settings')
+    } finally {
+      setLoading(false)
+    }
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => { startTransition(() => { load() }) }, [])
 
-  const submitRule = async (e) => {
+  const submitRule = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     setSubmitting(true)
     setError('')
@@ -49,13 +100,13 @@ export default function ProcureTrackSettingsPage() {
         department_id: ruleDepartmentId || null, approver_sequence: sequence.map((role) => ({ role })),
       }),
     })
-    const body = await res.json()
-    if (!res.ok) setError(body.error)
+    const body = await res.json() as MutationResponse
+    if (!res.ok) setError(body.error || 'Could not create approval rule')
     else { setMinAmount('0'); setMaxAmount(''); setRuleDepartmentId(''); setSequence(['manager']); await load() }
     setSubmitting(false)
   }
 
-  const inviteVendor = async (e) => {
+  const inviteVendor = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     setSubmitting(true)
     setError('')
@@ -64,8 +115,8 @@ export default function ProcureTrackSettingsPage() {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ vendor_id: inviteVendorId, email: inviteEmail, password: invitePassword }),
     })
-    const body = await res.json()
-    if (!res.ok) setError(body.error)
+    const body = await res.json() as MutationResponse
+    if (!res.ok) setError(body.error || 'Could not create vendor portal account')
     else { setInfo(`Portal account created for ${inviteEmail} -- share the password with them directly.`); setInviteVendorId(''); setInviteEmail(''); setInvitePassword('') }
     setSubmitting(false)
   }

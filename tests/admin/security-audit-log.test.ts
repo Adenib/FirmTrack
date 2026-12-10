@@ -186,7 +186,7 @@ describe('Security audit log', () => {
   // this can keep using staff.fetch. Re-authenticates fresh rather than
   // reusing the cookie staff.fetch has held since the top of this file --
   // by this point in the suite that session has been through enough
-  // sequential requests (each passing through middleware's getUser() call,
+  // sequential requests (each passing through proxy's getUser() call,
   // which can rotate the refresh token) that the originally-captured
   // cookie is no longer guaranteed to still be the live one.
   it('logout logs correctly', async () => {

@@ -68,7 +68,7 @@ export default function PracticeManagementSoftwareNigeriaPage() {
             </h1>
             <p className="text-lg text-blue-100 max-w-2xl mx-auto mb-8">
               Naira billing, Paystack payments, trust accounting that matches how Nigerian firms actually
-              operate -- and multi-currency support the moment a client isn't local. One platform, not five
+              operate -- and multi-currency support the moment a client isn&apos;t local. One platform, not five
               disconnected tools.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-4">

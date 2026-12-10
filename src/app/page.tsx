@@ -36,7 +36,6 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      {/* eslint-disable-next-line react/no-danger -- static, server-built JSON, no user input involved */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} />
 
       <header className="border-b border-gray-200">

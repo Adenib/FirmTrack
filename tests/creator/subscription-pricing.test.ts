@@ -73,10 +73,10 @@ describe('Per-org tier change, price override, and bundle rebate', () => {
 
   it('applies a bundle rebate across every active module once all are enabled, without touching paystack_plans', async () => {
     // Activate every remaining priced module for this tenant.
-    for (const module of ['doctrack', 'hrtrack', 'ai_support', 'aitrack']) {
+    for (const moduleName of ['doctrack', 'hrtrack', 'ai_support', 'aitrack']) {
       await admin.fetch('/api/creator/update-subscription', {
         method: 'POST',
-        body: JSON.stringify({ orgId: tenant.tenantId, module, is_active: true }),
+        body: JSON.stringify({ orgId: tenant.tenantId, module: moduleName, is_active: true }),
       })
     }
     // billtrack/timetrack/movementtrack/tasktrack are already active from registration's free-tier grant.

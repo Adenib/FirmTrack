@@ -1,7 +1,7 @@
 // @ts-nocheck
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import Link from 'next/link'
 import MatterSearchInput from '@/components/timetrack/matter-search-input'
 
@@ -11,6 +11,8 @@ const emptyLine = () => ({
 })
 
 export default function NewGeneralCheckPage() {
+  const operatingCheckId = useId().replace(/:/g, '')
+  const trustCheckId = useId().replace(/:/g, '')
   const [cashAccounts, setCashAccounts] = useState([])
   const [allAccounts, setAllAccounts] = useState([])
   const [accountId, setAccountId] = useState('')
@@ -95,7 +97,7 @@ export default function NewGeneralCheckPage() {
   }
 
   const handleSubmitOperating = async () => {
-    const reference = checkNumber || `CHK-${date}-${Math.random().toString(36).slice(2, 6)}`
+    const reference = checkNumber || `CHK-${date}-${operatingCheckId}`
     const res = await fetch('/api/accounttrack/journal-entries', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -125,7 +127,7 @@ export default function NewGeneralCheckPage() {
   }
 
   const handleSubmitTrust = async (retryFrom = 0) => {
-    const reference = checkNumber || `CHK-${date}-${Math.random().toString(36).slice(2, 6)}`
+    const reference = checkNumber || `CHK-${date}-${trustCheckId}`
     const results = retryFrom > 0 && lineResults ? [...lineResults] : activeLines.map((l) => ({ line: l, status: 'not_attempted' }))
 
     for (let i = retryFrom; i < activeLines.length; i++) {
@@ -231,8 +233,8 @@ export default function NewGeneralCheckPage() {
 
         {isTrust && (
           <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-3 py-2 mb-3">
-            Paying from Trust — every line requires a matter, and always reduces that matter's trust balance.
-            No G/L account choice here; that's fixed.
+            Paying from Trust — every line requires a matter, and always reduces that matter&apos;s trust balance.
+            No G/L account choice here; that&apos;s fixed.
           </p>
         )}
 

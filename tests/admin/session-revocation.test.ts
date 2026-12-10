@@ -91,8 +91,8 @@ describe('Session revocation (API layer)', () => {
 })
 
 // The actual enforcement -- an old session getting redirected to /login on
-// its next page request once revoked -- lives in middleware.ts and is
-// deliberately NOT asserted here. Confirmed via next dev that middleware's
+// its next page request once revoked -- lives in proxy.ts and is
+// deliberately NOT asserted here. Confirmed via next dev that proxy's
 // response header/redirect propagation for this path is unreliable in dev
 // mode (the same next-dev-vs-next-start gap Stage 0's CSP work ran into);
 // tested directly against a production build (next start) instead, where

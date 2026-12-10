@@ -135,7 +135,7 @@ export async function GET(request: Request) {
   // is_active starts false -- every new signup is created pending until a
   // FirmTrack team member approves it via the Creator Console
   // (src/app/creator/signups/). Enforced at login and on every request
-  // (middleware.ts). Mirrors /api/register's identical org-creation shape.
+  // (proxy.ts). Mirrors /api/register's identical org-creation shape.
   const { data: org, error: orgError } = await supabase
     .from('organizations')
     .insert({ name: orgName, slug, plan: 'free', is_active: false })

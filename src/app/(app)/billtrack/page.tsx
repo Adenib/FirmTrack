@@ -37,7 +37,6 @@ export default function BillTrackPage() {
 
   useEffect(() => {
     load(statusFilter)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusFilter])
 
   const clearActionError = (id) => setActionError((prev) => ({ ...prev, [id]: '' }))
