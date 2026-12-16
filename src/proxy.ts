@@ -75,11 +75,13 @@ export async function proxy(request: NextRequest) {
     path.startsWith('/mfa/enroll') ||
     path.startsWith('/mfa/challenge') ||
     path.startsWith('/pending-approval') ||
+    path === '/vendor-portal/login' ||
     path.startsWith('/auth/signout')
 
   if ((!user || sessionRevoked) && !exemptFromAuthRedirect) {
     const url = request.nextUrl.clone()
-    url.pathname = '/login'
+    // Vendors have their own sign-in page; the staff one is no use to them.
+    url.pathname = path.startsWith('/vendor-portal/') ? '/vendor-portal/login' : '/login'
     const redirectResponse = NextResponse.redirect(url)
     // Carries forward the cookie-clearing from signOut() above (applied
     // to supabaseResponse via the ssr client's setAll callback) -- a bare

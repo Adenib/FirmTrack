@@ -18,6 +18,9 @@ describe('Admin Backup & Restore', () => {
   let matterId: string
   let lawyerId: string
   let documentId: string
+  let vendorId: string
+  let vendorFilePath: string
+  const seededTables: string[] = []
   let backupZip: Buffer
 
   beforeAll(async () => {
@@ -71,7 +74,97 @@ describe('Admin Backup & Restore', () => {
     const uploadBody = await uploadRes.json()
     if (!uploadRes.ok) throw new Error(`Failed to create test document: ${uploadBody.error}`)
     documentId = uploadBody.document.id
-  })
+
+    // ProcureTrack + AssetTrack, including a vendor file stored one folder
+    // deeper than DocTrack's and an audit row with no DB-level FK.
+    const { data: vendor } = await supabaseAdmin
+      .from('vendors')
+      .insert({ tenant_id: tenant.tenantId, name: 'Backup Vendor', created_by: tenant.userId })
+      .select()
+      .single()
+    vendorId = vendor!.id
+    vendorFilePath = `${tenant.tenantId}/vendors/${vendorId}/cac.txt`
+    await supabaseAdmin.storage.from('documents').upload(vendorFilePath, new Blob(['vendor file']), { contentType: 'text/plain' })
+    await supabaseAdmin.from('vendor_documents').insert({
+      tenant_id: tenant.tenantId, vendor_id: vendorId, document_type: 'cac',
+      storage_path: vendorFilePath, filename: 'cac.txt', mime_type: 'text/plain',
+    })
+    await supabaseAdmin.from('procuretrack_audit_log').insert({
+      tenant_id: tenant.tenantId, document_type: 'vendor', document_id: vendorId,
+      user_id: tenant.userId, event_type: 'created',
+    })
+    await supabaseAdmin.from('assettrack_tickets').insert({
+      tenant_id: tenant.tenantId, reported_by: tenant.userId, category: 'hardware', issue_description: 'Broken hinge', vendor_id: vendorId,
+    })
+
+    // One row in each remaining table, so a column or constraint that restore
+    // can't reproduce fails here rather than during a real recovery.
+    const seed = async (table: string, row: Record<string, unknown>) => {
+      const { data, error } = await supabaseAdmin
+        .from(table)
+        .insert({ tenant_id: tenant.tenantId, ...row })
+        .select()
+        .single()
+      if (error) throw new Error(`Could not seed ${table}: ${error.message}`)
+      seededTables.push(table)
+      return data
+    }
+    const me = tenant.userId
+    const today = new Date().toISOString().split('T')[0]
+
+    const account = await seed('accounts', { name: 'Ops', type: 'asset' })
+    await seed('transactions', { account_id: account.id, created_by: me, type: 'credit', amount: 5 })
+    await seed('bills', { created_by: me, client_name: 'Acme', amount: 5 })
+    await seed('exchange_rates', { from_currency: 'USD', to_currency: 'NGN', rate: 1500 })
+    await seed('internal_cost_rates', { lawyer_id: lawyerId, rate: 10, currency: 'NGN', effective_from: today })
+    const { data: coa } = await supabaseAdmin.from('chart_of_accounts').select('id').eq('tenant_id', tenant.tenantId).limit(1).single()
+    const statement = await seed('bank_statement_imports', {
+      account_id: coa!.id, statement_start: today, statement_end: today, opening_balance: 0, closing_balance: 5, imported_by: me,
+    })
+    await seed('bank_statement_lines', { import_id: statement.id, line_date: today, amount: 5 })
+    await seed('recurring_transaction_templates', {
+      name: 'Rent', transaction_type: 'journal_entry', payload: { lines: [{ account_id: coa!.id }] }, created_by: me,
+    })
+    await seed('matter_lawyers', { matter_id: matterId, user_id: me, rate_tier: 'partner' })
+    await seed('matter_workflow_history', { matter_id: matterId, to_stage: 'intake', changed_by: me })
+    const employee = await seed('employees', { user_id: me, full_name: 'Emp One', employment_type: 'full_time', start_date: today })
+    await seed('leave_requests', { employee_id: employee.id, type: 'annual', from_date: today, to_date: today })
+    const attendance = await seed('attendance_records', { user_id: me })
+    await seed('wfh_activity_checks', { user_id: me, attendance_record_id: attendance.id })
+    await seed('movements', { user_id: me, location_to: 'Court' })
+    await seed('timetrack_settings', {})
+    await seed('app_evaluation_entries', {
+      user_id: me, application_name: 'App', task: 'Draft', entry_date: today, traditional_time_minutes: 10, app_time_minutes: 5,
+      time_saved_pct: 50, accuracy: 4, quality: 4, citation_accuracy: 4, ease_of_use: 4, material_error: false, overall_rating: 4,
+    })
+    await seed('app_evaluation_scorecards', {
+      evaluator_user_id: me, application_name: 'App', period: 'monthly', period_start: today, period_end: today,
+      legal_accuracy: 1, legal_research_citations: 1, drafting_quality: 1, document_review_analysis: 1,
+      productivity_time_savings: 1, usability_ux: 1, security_confidentiality: 1, workflow_integration: 1,
+      reliability_performance: 1, cost_roi_scalability: 1, total_score: 10,
+    })
+    await seed('app_feedback', { user_id: me, rating: 5 })
+    await seed('audit_logs', { user_id: me, module: 'doctrack', action: 'view' })
+    const { data: version } = await supabaseAdmin.from('document_versions').select('id').eq('document_id', documentId).single()
+    const playbook = await seed('ai_playbooks', { name: 'P', rules: [], created_by: me })
+    await seed('ai_document_drafts', { matter_id: matterId, document_type: 'letter', prompt: 'p', content: 'c', model: 'm', created_by: me })
+    await seed('ai_document_reviews', {
+      document_id: documentId, document_version_id: version!.id, playbook_id: playbook.id, reviewed_by: me,
+      summary: 's', key_terms: [], key_dates: [], risk_flags: [], model: 'm',
+    })
+    await seed('ai_research_memos', { matter_id: matterId, question: 'q', content: 'c', sources: [], model: 'm', created_by: me })
+    const agent = await seed('ai_expert_agents', { name: 'A', instructions: 'i', created_by: me })
+    await seed('ai_expert_agent_messages', { agent_id: agent.id, user_id: me, sender_type: 'user', body: 'hi' })
+    const review = await seed('ai_tabular_reviews', { fields: [], created_by: me })
+    await seed('ai_tabular_review_rows', { tabular_review_id: review.id, document_id: documentId, document_title: 'D' })
+    await seed('ai_usage_log', { feature: 'support_chat', input_tokens: 1, output_tokens: 1 })
+
+    // Organisation details, a logo, and a second user's profile fields.
+    const logoPath = `${tenant.tenantId}/logo.png`
+    await supabaseAdmin.storage.from('logos').upload(logoPath, new Blob(['logo']), { contentType: 'image/png' })
+    await supabaseAdmin.from('organizations').update({ logo_path: logoPath, phone: '0800' }).eq('id', tenant.tenantId)
+    await supabaseAdmin.from('users').update({ job_title: 'Partner' }).eq('id', me)
+  }, 180000)
 
   afterAll(async () => {
     await destroyTestTenant(tenant)
@@ -176,6 +269,40 @@ describe('Admin Backup & Restore', () => {
       const { data: newInvoices } = await supabaseAdmin.from('invoices').select('*').eq('tenant_id', restoredOrgId)
       expect(newInvoices).toHaveLength(1)
       expect(newInvoices![0].invoice_number).toBe('BAK-0001')
+
+      const { data: newVendors } = await supabaseAdmin.from('vendors').select('id').eq('tenant_id', restoredOrgId)
+      expect(newVendors).toHaveLength(1)
+      const newVendorId = newVendors![0].id
+      expect(newVendorId).not.toBe(vendorId)
+
+      const { data: newVendorDocs } = await supabaseAdmin.from('vendor_documents').select('*').eq('tenant_id', restoredOrgId)
+      expect(newVendorDocs![0].vendor_id).toBe(newVendorId)
+      expect(newVendorDocs![0].storage_path.startsWith(`${restoredOrgId}/`)).toBe(true)
+      const { data: vendorBlob } = await supabaseAdmin.storage.from('documents').download(newVendorDocs![0].storage_path)
+      expect(await vendorBlob!.text()).toBe('vendor file')
+
+      const { data: newAudit } = await supabaseAdmin.from('procuretrack_audit_log').select('*').eq('tenant_id', restoredOrgId)
+      expect(newAudit![0].document_id).toBe(newVendorId)
+
+      const { data: newTickets } = await supabaseAdmin.from('assettrack_tickets').select('*').eq('tenant_id', restoredOrgId)
+      expect(newTickets![0].vendor_id).toBe(newVendorId)
+
+      expect(body.skippedRows).toEqual({})
+      for (const table of seededTables) {
+        const { data: rows, error } = await supabaseAdmin.from(table).select('*').eq('tenant_id', restoredOrgId)
+        expect(error, table).toBeNull()
+        expect(rows!.length, table).toBeGreaterThan(0)
+      }
+
+      const { data: newTemplates } = await supabaseAdmin.from('recurring_transaction_templates').select('payload').eq('tenant_id', restoredOrgId)
+      const { data: newCoa } = await supabaseAdmin.from('chart_of_accounts').select('id').eq('tenant_id', restoredOrgId)
+      expect(newCoa!.map((a) => a.id)).toContain(newTemplates![0].payload.lines[0].account_id)
+
+      const { data: newOrg } = await supabaseAdmin.from('organizations').select('logo_path, phone').eq('id', restoredOrgId).single()
+      expect(newOrg!.phone).toBe('0800')
+      expect(newOrg!.logo_path).toBe(`${restoredOrgId}/logo.png`)
+      const { data: logoBlob } = await supabaseAdmin.storage.from('logos').download(newOrg!.logo_path)
+      expect(await logoBlob!.text()).toBe('logo')
     })
   })
 

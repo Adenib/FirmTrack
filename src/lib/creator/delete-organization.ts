@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { listStorageFiles } from '@/lib/storage/list-files'
 
 // Mirrors tests/helpers/test-client.ts's destroyTestTenant: an explicit
 // ordered delete rather than relying on cascade behavior, since several of
@@ -99,22 +100,14 @@ export type DeleteOrganizationResult = {
   userDeleteErrors: { userId: string; message: string }[]
 }
 
-async function destroyAttachments(supabaseAdmin: SupabaseClient, tenantId: string, bucket: string) {
-  const { data: dirs } = await supabaseAdmin.storage.from(bucket).list(tenantId)
-  for (const dir of dirs || []) {
-    const { data: files } = await supabaseAdmin.storage.from(bucket).list(`${tenantId}/${dir.name}`)
-    const paths = (files || []).map((f) => `${tenantId}/${dir.name}/${f.name}`)
-    if (paths.length) await supabaseAdmin.storage.from(bucket).remove(paths)
+// Attachment buckets are nested (some more than one folder deep) and logos
+// are flat; both live under {tenantId}/, so one recursive sweep covers them.
+async function destroyFiles(supabaseAdmin: SupabaseClient, tenantId: string, bucket: string) {
+  const paths = await listStorageFiles(supabaseAdmin, bucket, tenantId)
+  for (let i = 0; i < paths.length; i += 1000) {
+    const { error } = await supabaseAdmin.storage.from(bucket).remove(paths.slice(i, i + 1000))
+    if (error) throw new Error(error.message)
   }
-}
-
-// Flat path (${tenantId}/logo.<ext>), unlike the nested buckets above --
-// destroyAttachments would list the logo file itself as if it were a
-// subdirectory and find nothing inside it, silently leaving the file behind.
-async function destroyLogo(supabaseAdmin: SupabaseClient, tenantId: string) {
-  const { data: files } = await supabaseAdmin.storage.from('logos').list(tenantId)
-  const paths = (files || []).map((f) => `${tenantId}/${f.name}`)
-  if (paths.length) await supabaseAdmin.storage.from('logos').remove(paths)
 }
 
 // Deletes every row belonging to this organization across every known
@@ -142,14 +135,11 @@ export async function deleteOrganization(
     .not('auth_user_id', 'is', null)
   const vendorAuthUserIds = (vendorPortalUsers || []).map((v) => v.auth_user_id as string)
 
-  for (const bucket of ATTACHMENT_BUCKETS) {
-    await destroyAttachments(supabaseAdmin, orgId, bucket).catch((e: Error) => {
+  for (const bucket of [...ATTACHMENT_BUCKETS, 'logos']) {
+    await destroyFiles(supabaseAdmin, orgId, bucket).catch((e: Error) => {
       result.tableErrors.push({ table: `storage(${bucket})`, message: e.message })
     })
   }
-  await destroyLogo(supabaseAdmin, orgId).catch((e: Error) => {
-    result.tableErrors.push({ table: 'storage(logos)', message: e.message })
-  })
 
   for (const table of TABLES_IN_ORDER) {
     const { error } = await supabaseAdmin.from(table).delete().eq('tenant_id', orgId)

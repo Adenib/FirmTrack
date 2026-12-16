@@ -18,6 +18,9 @@ export type RestoreResult = {
   newOrgSlug: string
   counts: Record<string, number>
   skippedUsers: { email: string; full_name: string }[]
+  // Rows dropped per table because they collided with a uniqueness rule,
+  // e.g. two skipped users' rows both falling back to the new owner.
+  skippedRows: Record<string, number>
 }
 
 // Creates a brand-new auth user + returns their id, or null if the email
@@ -34,6 +37,24 @@ async function tryCreateAuthUser(email: string): Promise<string | null> {
 
 function basename(path: string): string {
   return path.split('/').pop() || path
+}
+
+// Always returns a path inside the restored org, whatever the backup file
+// says -- an uploaded zip must not be able to point a row at another tenant.
+function restoredPath(oldPath: string, oldOrgId: string, newOrgId: string): string {
+  const segments = oldPath.split('/')
+  if (segments[0] === oldOrgId && !segments.includes('..')) return [newOrgId, ...segments.slice(1)].join('/')
+  return `${newOrgId}/restored/${basename(oldPath)}`
+}
+
+// Replaces any string in a JSON value that is the id of an already-restored row.
+function remapJson(value: unknown, maps: Map<string, string>[]): unknown {
+  if (typeof value === 'string') return maps.find((m) => m.has(value))?.get(value) ?? value
+  if (Array.isArray(value)) return value.map((v) => remapJson(v, maps))
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, remapJson(v, maps)]))
+  }
+  return value
 }
 
 // Restores a backup (produced by exportTenantData / GET /api/admin/backup)
@@ -66,6 +87,9 @@ export async function restoreTenantData(
       plan: backup.organization.plan ?? 'free',
       mfa_required: backup.organization.mfa_required ?? false,
       annual_billing: backup.organization.annual_billing ?? false,
+      phone: backup.organization.phone ?? null,
+      // Omitted when absent so the column default applies (older backups).
+      ...(backup.organization.base_currency ? { base_currency: backup.organization.base_currency } : {}),
     })
     .select()
     .single()
@@ -112,6 +136,11 @@ export async function restoreTenantData(
       full_name: oldUser.full_name ?? null,
       role: oldUser.role ?? 'staff',
       is_active: oldUser.is_active ?? true,
+      job_title: oldUser.job_title ?? null,
+      department: oldUser.department ?? null,
+      office: oldUser.office ?? null,
+      mobile_phone: oldUser.mobile_phone ?? null,
+      phone_number: oldUser.phone_number ?? null,
     })
     userIdMap.set(oldId, newUserId)
   }
@@ -122,6 +151,7 @@ export async function restoreTenantData(
   }
   const filesToCopy: { bucket: string; oldPath: string; newPath: string; contentType?: string }[] = []
   const counts: Record<string, number> = {}
+  const skippedRows: Record<string, number> = {}
 
   for (const table of RESTORE_ORDER) {
     const oldRows = backup[table.name] || []
@@ -145,6 +175,23 @@ export async function restoreTenantData(
           : oldVal
       }
 
+      for (const col of table.polymorphicColumns || []) {
+        const oldVal = oldRow[col] as string | null
+        const owner = oldVal ? Object.values(idMaps).find((m) => m.has(oldVal)) : undefined
+        if (owner) newRow[col] = owner.get(oldVal as string)
+      }
+      for (const col of table.fileColumns || []) {
+        const oldPath = oldRow[col] as string | null
+        if (!oldPath) continue
+        const newPath = restoredPath(oldPath, backup.organization.id as string, newOrg.id)
+        newRow[col] = newPath
+        filesToCopy.push({ bucket: 'documents', oldPath, newPath, contentType: oldRow.mime_type as string | undefined })
+      }
+
+      for (const col of table.jsonColumns || []) {
+        newRow[col] = remapJson(oldRow[col], Object.values(idMaps))
+      }
+
       if (table.name === 'document_versions' && oldRow.storage_path) {
         const newDocumentId = idMaps.documents?.get(oldRow.document_id as string)
         const newPath = `${newOrg.id}/${newDocumentId}/${basename(oldRow.storage_path as string)}`
@@ -162,12 +209,35 @@ export async function restoreTenantData(
       newRows.push(newRow)
     }
 
+    let inserted = newRows.length
     if (newRows.length) {
-      const { error } = await supabaseAdmin.from(table.name).insert(newRows)
+      let { error } = await supabaseAdmin.from(table.name).insert(newRows)
+      // A uniqueness clash rejects the whole batch, so retry one at a time
+      // and drop only the clashing rows.
+      if (error?.code === '23505') {
+        error = null
+        for (const row of newRows) {
+          const { error: rowError } = await supabaseAdmin.from(table.name).insert(row)
+          if (!rowError) continue
+          if (rowError.code !== '23505') { error = rowError; break }
+          inserted--
+          skippedRows[table.name] = (skippedRows[table.name] || 0) + 1
+          // Children of a dropped row must not point at an id that isn't there.
+          for (const [oldId, newId] of map) if (newId === row.id) map.delete(oldId)
+        }
+      }
       if (error) throw new RestoreError(`Failed to restore ${table.name}: ${error.message}`)
     }
     idMaps[table.name] = map
-    counts[table.name] = newRows.length
+    counts[table.name] = inserted
+  }
+
+  const oldLogo = backup.organization.logo_path as string | null | undefined
+  if (oldLogo) {
+    const newPath = restoredPath(oldLogo, backup.organization.id as string, newOrg.id)
+    await supabaseAdmin.from('organizations').update({ logo_path: newPath }).eq('id', newOrg.id)
+    const ext = oldLogo.split('.').pop()?.toLowerCase()
+    filesToCopy.push({ bucket: 'logos', oldPath: oldLogo, newPath, contentType: ext === 'jpg' ? 'image/jpeg' : ext === 'svg' ? 'image/svg+xml' : `image/${ext}` })
   }
 
   for (const file of filesToCopy) {
@@ -178,5 +248,5 @@ export async function restoreTenantData(
       .upload(file.newPath, entry.getData(), { contentType: file.contentType, upsert: true })
   }
 
-  return { newOrgId: newOrg.id, newOrgSlug: newOrg.slug, counts, skippedUsers }
+  return { newOrgId: newOrg.id, newOrgSlug: newOrg.slug, counts, skippedUsers, skippedRows }
 }

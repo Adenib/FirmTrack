@@ -8,6 +8,7 @@ type RestoreResult = {
   newOrgSlug: string
   counts: Record<string, number>
   skippedUsers: { email: string; full_name: string }[]
+  skippedRows: Record<string, number>
 }
 
 export default function BackupRestorePage() {
@@ -146,6 +147,12 @@ export default function BackupRestorePage() {
                 .map(([table, count]) => `${table}: ${count}`)
                 .join(' · ')}
             </p>
+            {Object.keys(result.skippedRows || {}).length > 0 && (
+              <p className="text-xs text-amber-700">
+                Some records could not be restored because they duplicated one already there:{' '}
+                {Object.entries(result.skippedRows).map(([table, count]) => `${table}: ${count}`).join(' · ')}
+              </p>
+            )}
             {result.skippedUsers.length > 0 && (
               <div className="text-xs text-amber-700">
                 <p className="font-medium">
