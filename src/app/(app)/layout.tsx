@@ -160,6 +160,11 @@ const MODULES: ModuleEntry[] = [
     description: 'Notarisation applications, appointments, payments received and certificate verification.',
     icon: FileCheckIcon,
     hideUntilActive: true,
+    subItems: [
+      { key: 'notarytrack', label: 'Overview', href: '/notarytrack' },
+      { key: 'notarytrack', label: 'Notaries', href: '/notarytrack/notaries' },
+      { key: 'notarytrack', label: 'Services', href: '/notarytrack/services' },
+    ],
   },
   {
     key: 'calentrack',
