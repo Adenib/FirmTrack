@@ -198,6 +198,7 @@ export async function destroyTestTenant(tenant: { tenantId: string; userId: stri
     // has UPDATE/DELETE revoked from service_role and cleans up via its
     // own tenant_id -> organizations cascade once 'organizations' is
     // deleted at the very end.
+    'notarytrack_settings',
     'notarytrack_certificates',
     'notarytrack_notarial_acts',
     'notarytrack_appointments',

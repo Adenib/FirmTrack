@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { button, card, input, json, type Detail, type Run } from './shared'
 
-const LABELS: Record<string, string> = { requested: 'Requested', confirmed: 'Booked', attended: 'Attended', no_show: 'Did not attend', cancelled: 'Cancelled' }
+const LABELS: Record<string, string> = { requested: 'Requested by client', confirmed: 'Booked', attended: 'Attended', no_show: 'Did not attend', cancelled: 'Cancelled' }
 
 export default function AppointmentSection({ id, data, busy, run }: { id: string; data: Detail; busy: boolean; run: Run }) {
   const { application: a, appointments } = data
@@ -24,7 +24,7 @@ export default function AppointmentSection({ id, data, busy, run }: { id: string
         {appointments.map((p) => (
           <li key={p.id} className="flex flex-wrap justify-between gap-3 text-sm">
             <span className={p.status === 'cancelled' ? 'text-gray-500' : 'text-gray-800'}>
-              {new Date(p.confirmed_at).toLocaleString()} · {p.office} <span className="text-xs text-gray-500">· {LABELS[p.status]}</span>
+              {new Date((p.confirmed_at || p.requested_at)!).toLocaleString()}{p.office ? ` · ${p.office}` : ''} <span className="text-xs text-gray-500">· {LABELS[p.status]}</span>
             </span>
             {p.status === 'confirmed' && (
               <span className="flex gap-3">

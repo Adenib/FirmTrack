@@ -159,6 +159,7 @@ describe('Admin Backup & Restore', () => {
     await seed('ai_tabular_review_rows', { tabular_review_id: review.id, document_id: documentId, document_title: 'D' })
     await seed('ai_usage_log', { feature: 'support_chat', input_tokens: 1, output_tokens: 1 })
 
+    await seed('notarytrack_settings', { payment_instructions: 'Test Bank 0123456789' })
     const notary = await seed('notarytrack_notary_profiles', { user_id: me, registration_number: 'SCN-1' })
     const service = await seed('notarytrack_services', { name: 'Affidavit', category: 'affidavit', fee: 100 })
     const notaryClient = await seed('notarytrack_clients', { full_name: 'Client One', email: 'client@example.com' })
@@ -325,6 +326,8 @@ describe('Admin Backup & Restore', () => {
       expect(newCoa!.map((a) => a.id)).toContain(newTemplates![0].payload.lines[0].account_id)
 
       const { data: newPayments } = await supabaseAdmin.from('notarytrack_payments').select('*').eq('tenant_id', restoredOrgId)
+      const { data: newSettings } = await supabaseAdmin.from('notarytrack_settings').select('payment_instructions').eq('tenant_id', restoredOrgId)
+      expect(newSettings).toEqual([{ payment_instructions: 'Test Bank 0123456789' }])
       const reversal = newPayments!.find((p) => p.reverses_id)
       expect(newPayments!.map((p) => p.id)).toContain(reversal!.reverses_id)
 

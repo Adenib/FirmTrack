@@ -171,6 +171,7 @@ export const RESTORE_ORDER: TableConfig[] = [
   { name: 'ai_usage_log', idColumn: 'id' },
 
   // NotaryTrack. Portal clients register again after a restore.
+  { name: 'notarytrack_settings', idColumn: 'id' },
   { name: 'notarytrack_notary_profiles', idColumn: 'id', fkColumns: { user_id: 'users', verified_by: 'users' }, fileColumns: ['evidence_path'] },
   { name: 'notarytrack_services', idColumn: 'id' },
   { name: 'notarytrack_clients', idColumn: 'id', clearColumns: ['auth_user_id'] },

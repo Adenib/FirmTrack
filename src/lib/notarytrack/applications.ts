@@ -5,7 +5,7 @@ import { logStaffEvent } from './context'
 
 // One application with everything the rules need, or null if it isn't this
 // firm's. Every child query is scoped by the application that was just matched.
-export async function loadApplication(context: StaffContext, id: string) {
+export async function loadApplication(context: Pick<StaffContext, 'tenantId' | 'userId' | 'canManage'>, id: string) {
   const { data: application } = await supabaseAdmin
     .from('notarytrack_applications')
     .select('*, client:notarytrack_clients(id, full_name, email, phone, client_type, company_name), service:notarytrack_services(id, name, category, required_documents, witnesses_required)')

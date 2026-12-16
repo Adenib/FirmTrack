@@ -58,6 +58,7 @@ const TABLES_IN_ORDER = [
   'assettrack_sync_settings',
   // NotaryTrack -- children before parents. Documents, payments and the
   // audit log have DELETE revoked and go by cascade instead.
+  'notarytrack_settings',
   'notarytrack_certificates',
   'notarytrack_notarial_acts',
   'notarytrack_appointments',

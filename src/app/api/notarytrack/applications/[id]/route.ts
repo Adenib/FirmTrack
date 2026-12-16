@@ -123,7 +123,7 @@ export async function PATCH(request: Request, { params }: Params) {
       .update({ status: 'cancelled', updated_at: now })
       .eq('application_id', application.id)
       .eq('tenant_id', context.tenantId)
-      .eq('status', 'confirmed')
+      .in('status', ['confirmed', 'requested'])
     if (cancelError) return NextResponse.json({ error: cancelError.message }, { status: 500 })
   }
 

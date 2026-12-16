@@ -8,7 +8,7 @@ export async function GET() {
   const [appointments, users, notaries] = await Promise.all([
     supabaseAdmin
       .from('notarytrack_appointments')
-      .select('id, application_id, notary_id, office, confirmed_at, status, application:notarytrack_applications(reference, client:notarytrack_clients(full_name))')
+      .select('id, application_id, notary_id, office, confirmed_at, requested_at, status, application:notarytrack_applications(reference, client:notarytrack_clients(full_name))')
       .eq('tenant_id', context.tenantId)
       .order('confirmed_at', { ascending: false })
       .limit(200),

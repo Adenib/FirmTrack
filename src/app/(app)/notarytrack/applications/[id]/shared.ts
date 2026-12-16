@@ -8,7 +8,7 @@ export type Detail = {
   certificate: { certificate_number: string; status: string; withdrawn_reason: string | null; document_hash: string; verify_url: string; qr: string } | null
   balance: number
   payments: { id: string; amount: number; method: string; reference: string | null; received_on: string; reverses_id: string | null; reason: string | null; receipt_number: string | null; reversed: boolean; recorded_by_name: string | null }[]
-  appointments: { id: string; office: string; confirmed_at: string; status: string }[]
+  appointments: { id: string; office: string | null; confirmed_at: string | null; requested_at: string | null; status: string }[]
   application: {
     reference: string
     status: ApplicationStatus

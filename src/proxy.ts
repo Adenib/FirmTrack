@@ -78,6 +78,8 @@ export async function proxy(request: NextRequest) {
     path === '/vendor-portal/login' ||
     // Public certificate check, for whoever is handed the document.
     path.startsWith('/verify/') ||
+    // NotaryTrack clients have their own sign-in, checked by its API.
+    path.startsWith('/notary-portal/') ||
     path.startsWith('/auth/signout')
 
   if ((!user || sessionRevoked) && !exemptFromAuthRedirect) {

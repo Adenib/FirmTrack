@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getStaffContext, logStaffEvent, supabaseAdmin } from '@/lib/notarytrack/context'
+import { insertApplication } from '@/lib/notarytrack/create-application'
 
 const CLIENT_TYPES = ['individual', 'company', 'representative']
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
@@ -72,39 +73,16 @@ export async function POST(request: Request) {
     clientId = created.id
   }
 
-  // References run FTN-<year>-0001 per firm. Two people creating at once would
-  // pick the same number; the unique index rejects one, which retries.
-  const prefix = `FTN-${new Date().getFullYear()}-`
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const { data: last } = await supabaseAdmin
-      .from('notarytrack_applications')
-      .select('reference')
-      .eq('tenant_id', context.tenantId)
-      .like('reference', `${prefix}%`)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle()
-    const next = (last ? Number(last.reference.slice(prefix.length)) : 0) + 1 + attempt
-
-    const { data, error } = await supabaseAdmin
-      .from('notarytrack_applications')
-      .insert({
-        tenant_id: context.tenantId,
-        reference: `${prefix}${String(next).padStart(4, '0')}`,
-        client_id: clientId,
-        service_id: service.id,
-        fee: service.fee,
-        currency: service.currency,
-        notes: text(body.notes) || null,
-        created_by: context.userId,
-      })
-      .select('id, reference')
-      .single()
-    if (error?.code === '23505') continue
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-
-    await logStaffEvent(context, { entityType: 'application', entityId: data.id, applicationId: data.id, eventType: 'created' })
-    return NextResponse.json({ application: data }, { status: 201 })
-  }
-  return NextResponse.json({ error: 'Could not allocate a reference. Try again' }, { status: 409 })
+  const result = await insertApplication(context.tenantId, {
+    client_id: clientId,
+    service_id: service.id,
+    fee: service.fee,
+    currency: service.currency,
+    notes: text(body.notes) || null,
+    created_by: context.userId,
+  })
+  if (!result.application) return NextResponse.json({ error: result.error }, { status: result.status })
+  const { id } = result.application
+  await logStaffEvent(context, { entityType: 'application', entityId: id, applicationId: id, eventType: 'created' })
+  return NextResponse.json({ application: result.application }, { status: 201 })
 }

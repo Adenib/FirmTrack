@@ -23,13 +23,13 @@ export async function POST(request: Request, { params }: Params) {
 
   // A new booking replaces the old one.
   const now = new Date().toISOString()
-  const { data: replaced, error: replaceError } = await supabaseAdmin
+  const rebooking = loaded.appointments.some((a) => a.status === 'confirmed')
+  const { error: replaceError } = await supabaseAdmin
     .from('notarytrack_appointments')
     .update({ status: 'cancelled', updated_at: now })
     .eq('application_id', application.id)
     .eq('tenant_id', context.tenantId)
-    .eq('status', 'confirmed')
-    .select('id')
+    .in('status', ['confirmed', 'requested'])
   if (replaceError) return bad(replaceError.message, 500)
 
   const { data, error } = await supabaseAdmin
@@ -44,7 +44,7 @@ export async function POST(request: Request, { params }: Params) {
 
   await logStaffEvent(context, {
     entityType: 'appointment', entityId: data.id, applicationId: application.id,
-    eventType: replaced.length ? 'appointment_rescheduled' : 'appointment_booked',
+    eventType: rebooking ? 'appointment_rescheduled' : 'appointment_booked',
     metadata: { confirmed_at: new Date(when).toISOString(), office },
   })
   await syncStatus(context, application.id)
