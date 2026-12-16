@@ -1,8 +1,8 @@
 // The one place that decides whether an application may change status. Pure, so
 // the API enforces it and tells the screen which actions to offer.
 //
-// Stops at 'approved': payment, scheduling, the notarial act and completion
-// add their own moves when those steps are built.
+// After approval the status follows the payments and appointments on record
+// (see followingStatus). The notarial act and completion are not built yet.
 
 export type ApplicationStatus =
   | 'draft' | 'submitted' | 'under_review' | 'correction_required' | 'approved' | 'paid'
@@ -59,7 +59,7 @@ export const MOVES: Partial<Record<ApplicationStatus, Move>> = {
   correction_required: { from: ['under_review'], label: 'Request correction', needsReason: true, allowed: notaryOnly },
   rejected: { from: ['under_review'], label: 'Reject', needsReason: true, allowed: notaryOnly },
   cancelled: {
-    from: ['draft', 'submitted', 'under_review', 'correction_required', 'approved'],
+    from: ['draft', 'submitted', 'under_review', 'correction_required', 'approved', 'paid', 'scheduled', 'awaiting_notary_action'],
     label: 'Cancel application',
     needsReason: true,
     allowed: (f) => f.canManage,
@@ -100,4 +100,13 @@ export function identityPassed(signatories: { id: string; role: string }[], chec
   }
   const signing = signatories.filter((s) => s.role === 'signatory')
   return signing.length ? signing.every((s) => latestPassed(s.id)) : latestPassed(null)
+}
+
+// The statuses nobody chooses by hand: they follow what has been recorded.
+export const FOLLOWING_STATUSES: ApplicationStatus[] = ['approved', 'paid', 'scheduled', 'awaiting_notary_action']
+
+export function followingStatus(covered: boolean, appointments: { status: string }[]): ApplicationStatus {
+  if (!covered) return 'approved'
+  if (appointments.some((a) => a.status === 'attended')) return 'awaiting_notary_action'
+  return appointments.some((a) => a.status === 'confirmed') ? 'scheduled' : 'paid'
 }

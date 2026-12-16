@@ -3,37 +3,14 @@
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
-import { STATUS_LABELS, type ApplicationStatus } from '@/lib/notarytrack/lifecycle'
-
-type Detail = {
-  application: {
-    reference: string
-    status: ApplicationStatus
-    status_reason: string | null
-    fee: number
-    currency: string
-    notes: string | null
-    notary_id: string | null
-    client: { full_name: string; email: string; phone: string | null; company_name: string | null }
-    service: { name: string; required_documents: string[]; witnesses_required: number }
-  }
-  documents: { id: string; kind: string; version: number; filename: string; sha256: string; can_view: boolean }[]
-  signatories: { id: string; full_name: string; role: string }[]
-  checks: { id: string; signatory_id: string | null; id_type: string; id_number_last4: string | null; outcome: string; checked_at: string; checked_by_name: string | null }[]
-  notaries: { id: string; name: string; usable: boolean }[]
-  history: { id: string; event_type: string; reason: string | null; actor_name: string | null; created_at: string }[]
-  actions: { to: ApplicationStatus; label: string; needsReason: boolean; blocked: string | null }[]
-  canEdit: boolean
-  canManage: boolean
-}
+import { STATUS_LABELS } from '@/lib/notarytrack/lifecycle'
+import AppointmentSection from './appointment-section'
+import PaymentSection from './payment-section'
+import { button, card, input, json, type Detail } from './shared'
 
 const KIND_LABELS: Record<string, string> = { original: 'Document to notarise', identification: 'Identification', supporting: 'Supporting', final: 'Final' }
 const ID_LABELS: Record<string, string> = { passport: 'International passport', nin: 'NIN', drivers_licence: "Driver's licence", voters_card: "Voter's card", other: 'Other' }
 const EMPTY_CHECK = { signatory_id: '', id_type: 'passport', id_number_last4: '', outcome: 'passed' }
-const input = 'border border-gray-300 rounded-md px-3 py-2 text-sm'
-const button = 'bg-blue-600 text-white px-4 py-2 rounded-md text-sm hover:bg-blue-700 disabled:opacity-50'
-const card = 'bg-white border border-gray-200 rounded-lg p-4 mb-4'
-
 export default function ApplicationPage() {
   const { id } = useParams<{ id: string }>()
   const api = `/api/notarytrack/applications/${id}`
@@ -62,10 +39,6 @@ export default function ApplicationPage() {
     setBusy(false)
     return res.ok
   }
-  const json = (method: string, payload: unknown): RequestInit => ({
-    method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload),
-  })
-
   const move = (action: Detail['actions'][number]) => {
     const reason = action.needsReason ? window.prompt(`${action.label}: give a reason`) : undefined
     if (action.needsReason && !reason?.trim()) return
@@ -131,8 +104,16 @@ export default function ApplicationPage() {
         {a.status === 'under_review' && !data.actions.some((x) => x.to === 'approved') && (
           <p className="text-xs text-gray-500 mt-2">Waiting for the assigned Notary to decide.</p>
         )}
-        {a.status === 'approved' && <p className="text-xs text-gray-500 mt-2">Payment and appointments are not built yet.</p>}
+        {a.status === 'awaiting_notary_action' && <p className="text-xs text-gray-500 mt-2">Recording the notarial act is not built yet.</p>}
       </section>
+
+      {/* Money and bookings only exist once the Notary has approved. */}
+      {(data.payments.length > 0 || data.appointments.length > 0 || ['approved', 'paid', 'scheduled', 'awaiting_notary_action'].includes(a.status)) && (
+        <>
+          <PaymentSection id={id} data={data} busy={busy} run={run} />
+          <AppointmentSection id={id} data={data} busy={busy} run={run} />
+        </>
+      )}
 
       <section className={card}>
         <h2 className="font-semibold text-gray-900 mb-2">Documents</h2>

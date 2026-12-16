@@ -1,5 +1,7 @@
 import { supabaseAdmin, type StaffContext } from './context'
-import { identityPassed, type ApplicationStatus, type LifecycleFacts } from './lifecycle'
+import { followingStatus, identityPassed, FOLLOWING_STATUSES, type ApplicationStatus, type LifecycleFacts } from './lifecycle'
+import { balanceDue } from './payments'
+import { logStaffEvent } from './context'
 
 // One application with everything the rules need, or null if it isn't this
 // firm's. Every child query is scoped by the application that was just matched.
@@ -14,13 +16,15 @@ export async function loadApplication(context: StaffContext, id: string) {
 
   const child = (table: string, order: string) =>
     supabaseAdmin.from(table).select('*').eq('application_id', application.id).eq('tenant_id', context.tenantId).order(order)
-  const [documents, signatories, checks, notaries] = await Promise.all([
+  const [documents, signatories, checks, payments, appointments, notaries] = await Promise.all([
     child('notarytrack_documents', 'created_at'),
     child('notarytrack_signatories', 'created_at'),
     child('notarytrack_identity_checks', 'checked_at'),
+    child('notarytrack_payments', 'created_at'),
+    child('notarytrack_appointments', 'created_at'),
     supabaseAdmin.from('notarytrack_notary_profiles').select('id, user_id, status, expires_on').eq('tenant_id', context.tenantId),
   ])
-  const failed = documents.error || signatories.error || checks.error || notaries.error
+  const failed = documents.error || signatories.error || checks.error || payments.error || appointments.error || notaries.error
   if (failed) throw new Error(failed.message)
 
   const today = new Date().toISOString().slice(0, 10)
@@ -44,8 +48,37 @@ export async function loadApplication(context: StaffContext, id: string) {
     documents: documents.data!,
     signatories: signatories.data!,
     checks: checks.data!,
+    payments: payments.data!,
+    appointments: appointments.data!,
+    balance: balanceDue(application.fee, payments.data!, !!application.fee_waived_reason),
     usableNotaryIds: usable.map((n) => n.id),
     facts,
     canSeeIdentification,
+  }
+}
+
+// Call after anything that changes what has been paid or booked.
+export async function syncStatus(context: StaffContext, id: string) {
+  const loaded = await loadApplication(context, id)
+  if (!loaded) return
+  const from = loaded.facts.status
+  if (!FOLLOWING_STATUSES.includes(from)) return
+  const to = followingStatus(loaded.balance === 0, loaded.appointments)
+  if (to === from) return
+
+  const { data, error } = await supabaseAdmin
+    .from('notarytrack_applications')
+    .update({ status: to, status_reason: null, updated_at: new Date().toISOString() })
+    .eq('id', id)
+    .eq('tenant_id', context.tenantId)
+    .eq('status', from)
+    .select('id')
+    .maybeSingle()
+  if (error) throw new Error(error.message)
+  if (data) {
+    await logStaffEvent(context, {
+      entityType: 'application', entityId: id, applicationId: id, eventType: `status_${to}`,
+      metadata: { previous_status: from },
+    })
   }
 }

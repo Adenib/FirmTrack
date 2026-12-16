@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getStaffContext, logStaffEvent, supabaseAdmin } from '@/lib/notarytrack/context'
-import { loadApplication } from '@/lib/notarytrack/applications'
+import { loadApplication, syncStatus } from '@/lib/notarytrack/applications'
+import { withReceiptNumbers } from '@/lib/notarytrack/payments'
 import { availableActions, moveError, EDITABLE_STATUSES, type ApplicationStatus } from '@/lib/notarytrack/lifecycle'
 
 type Params = { params: Promise<{ id: string }> }
@@ -13,7 +14,8 @@ export async function GET(_request: Request, { params }: Params) {
   if (!loaded) return notFound()
 
   const { application, facts, canSeeIdentification } = loaded
-  const [users, notaries, events] = await Promise.all([
+  const [firm, users, notaries, events] = await Promise.all([
+    supabaseAdmin.from('organizations').select('name').eq('id', context.tenantId).single(),
     supabaseAdmin.from('users').select('id, full_name, email').eq('tenant_id', context.tenantId),
     supabaseAdmin.from('notarytrack_notary_profiles').select('id, user_id').eq('tenant_id', context.tenantId),
     supabaseAdmin
@@ -27,6 +29,11 @@ export async function GET(_request: Request, { params }: Params) {
 
   return NextResponse.json({
     application,
+    firmName: firm.data?.name || '',
+    payments: withReceiptNumbers(application.reference, loaded.payments)
+      .map((p) => ({ ...p, recorded_by_name: nameOf.get(p.recorded_by) || null })),
+    balance: loaded.balance,
+    appointments: loaded.appointments,
     // Storage paths stay on the server.
     documents: loaded.documents.map(({ storage_path, ...d }) => ({
       ...d,
@@ -93,9 +100,21 @@ export async function PATCH(request: Request, { params }: Params) {
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   if (!data) return NextResponse.json({ error: 'This application just changed. Reload and try again' }, { status: 409 })
 
+  if (update.status === 'cancelled') {
+    const { error: cancelError } = await supabaseAdmin
+      .from('notarytrack_appointments')
+      .update({ status: 'cancelled', updated_at: now })
+      .eq('application_id', application.id)
+      .eq('tenant_id', context.tenantId)
+      .eq('status', 'confirmed')
+    if (cancelError) return NextResponse.json({ error: cancelError.message }, { status: 500 })
+  }
+
   await logStaffEvent(context, {
     entityType: 'application', entityId: application.id, applicationId: application.id, eventType, reason,
     metadata: { previous_status: application.status, ...(body.notary_id !== undefined ? { notary_id: body.notary_id || null } : {}) },
   })
+  // A service with no fee goes straight from approved to paid.
+  if (update.status === 'approved') await syncStatus(context, application.id)
   return NextResponse.json({ application: data })
 }

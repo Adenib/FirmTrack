@@ -163,6 +163,8 @@ const MODULES: ModuleEntry[] = [
     subItems: [
       { key: 'notarytrack', label: 'Overview', href: '/notarytrack' },
       { key: 'notarytrack', label: 'Applications', href: '/notarytrack/applications' },
+      { key: 'notarytrack', label: 'Appointments', href: '/notarytrack/appointments' },
+      { key: 'notarytrack', label: 'Payments', href: '/notarytrack/payments' },
       { key: 'notarytrack', label: 'Notaries', href: '/notarytrack/notaries' },
       { key: 'notarytrack', label: 'Services', href: '/notarytrack/services' },
     ],
