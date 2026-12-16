@@ -161,7 +161,7 @@ const MODULES: ModuleEntry[] = [
     icon: FileCheckIcon,
     hideUntilActive: true,
     subItems: [
-      { key: 'notarytrack', label: 'Overview', href: '/notarytrack' },
+      { key: 'notarytrack', label: 'Dashboard', href: '/notarytrack' },
       { key: 'notarytrack', label: 'Applications', href: '/notarytrack/applications' },
       { key: 'notarytrack', label: 'Appointments', href: '/notarytrack/appointments' },
       { key: 'notarytrack', label: 'Payments', href: '/notarytrack/payments' },

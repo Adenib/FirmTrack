@@ -34,6 +34,8 @@ export default function ApplicationsPage() {
     fetch('/api/notarytrack/applications')
       .then(async (res) => {
         const body = await res.json()
+        // The dashboard links here with a status already chosen.
+        setFilter(new URLSearchParams(window.location.search).get('status') || '')
         if (res.ok) setData(body)
         else setError(body.error)
       })
