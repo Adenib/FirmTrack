@@ -233,7 +233,7 @@ export default function PricingCalculatorPage() {
 
       <p className="text-xs text-gray-400 mt-4">
         Basic tier: core modules (TimeTrack, MovementTrack, TaskTrack, BillTrack) at ₦{(priceTable.timetrack?.basic ?? 0).toLocaleString()}/user/month.
-        AccountTrack, DocTrack, and HRTrack are ₦{(priceTable.accounttrack?.basic ?? 0).toLocaleString()}/user/month add-ons on Basic.
+        AccountTrack, DocTrack, HRTrack, AI Support, AITrack, AssetTrack, ProcureTrack, and NotaryTrack are ₦{(priceTable.accounttrack?.basic ?? 0).toLocaleString()}/user/month add-ons on Basic.
         Standard and Elite bundle all modules at a per-module rate, editable per module in the Creator Console.
       </p>
     </div>

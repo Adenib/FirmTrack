@@ -96,7 +96,8 @@ export function summarize(
 
   return {
     counts,
-    identityPending: applications.filter(needsIdentity).length,
+    // Shown on the Under review tile, so it counts only those.
+    identityPending: applications.filter((a) => a.status === 'under_review' && needsIdentity(a)).length,
     unassigned: applications.filter((a) => a.status === 'submitted' && !a.notary_id).length,
     requestedTimes: appointments.filter((p) => p.status === 'requested').length,
     outstanding,

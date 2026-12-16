@@ -37,7 +37,7 @@ const PRICING: FaqCategory = {
       keywords: ['price', 'pricing', 'cost', 'plan', 'plans', 'tier', 'subscription'],
       answer:
         `FirmTrack has three tiers: Basic (from ₦${TIER_PRICES.basic.toLocaleString()}/user/month, ` +
-        `with AccountTrack, DocTrack, HRTrack, and AI Support available as ₦${ADDON_PRICE_BASIC.toLocaleString()}/user/month add-ons), ` +
+        `with AccountTrack, DocTrack, HRTrack, AI Support, and NotaryTrack available as ₦${ADDON_PRICE_BASIC.toLocaleString()}/user/month add-ons), ` +
         `Standard (₦${TIER_PRICES.standard.toLocaleString()}/user/month, every module included), and ` +
         `Elite (₦${TIER_PRICES.elite.toLocaleString()}/user/month, every module included). ` +
         `Several modules -- TimeTrack, BillTrack, and HRTrack's task/movement tools -- are free to start with. ` +

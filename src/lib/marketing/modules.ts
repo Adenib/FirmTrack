@@ -143,6 +143,21 @@ export const MARKETING_MODULES: MarketingModule[] = [
     ],
     screenshotAlt: 'ProcureTrack showing a purchase order moving through approval to payment',
   },
+  {
+    slug: 'notarytrack',
+    title: 'NotaryTrack',
+    tagline: 'Notarisation from the first request to a certificate anyone can check.',
+    icon: FileCheckIcon,
+    features: [
+      'A client portal to apply, upload documents and follow progress -- clients sign in by email link',
+      'Manual identity checks, and only your active Notary can approve and record the notarial act',
+      'Record the payments your firm receives directly, with printable receipts',
+      'Appointment booking, email notifications and a full history on every application',
+      'Certificates with a QR code that anyone can use to check them online',
+      'A dashboard and reports covering workload, turnaround and money received',
+    ],
+    screenshotAlt: 'The NotaryTrack dashboard showing applications at each stage and upcoming appointments',
+  },
 ]
 
 export function getMarketingModule(slug: string): MarketingModule | undefined {

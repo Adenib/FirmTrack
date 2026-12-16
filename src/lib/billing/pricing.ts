@@ -12,6 +12,7 @@ export const MODULES = [
   { key: 'aitrack', label: 'AITrack', free: false },
   { key: 'assettrack', label: 'AssetTrack', free: false },
   { key: 'procuretrack', label: 'ProcureTrack', free: false },
+  { key: 'notarytrack', label: 'NotaryTrack', free: false },
 ] as const
 
 export type ModuleKey = (typeof MODULES)[number]['key']

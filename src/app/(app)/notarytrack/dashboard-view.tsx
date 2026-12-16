@@ -73,7 +73,7 @@ export default function DashboardView() {
       <h2 className={heading}>Firm work queue</h2>
       <div className={grid}>
         <Tile label="New requests" value={count('submitted')} href={applications('submitted')} note={data.unassigned ? `${data.unassigned} without a Notary` : undefined} />
-        <Tile label="Under review" value={count('under_review')} href={applications('under_review')} note={data.identityPending ? `${data.identityPending} identity checks pending` : undefined} />
+        <Tile label="Under review" value={count('under_review')} href={applications('under_review')} note={data.identityPending ? `Identity checks pending: ${data.identityPending}` : undefined} />
         <Tile label="Back with client" value={count('correction_required')} href={applications('correction_required')} />
         <Tile label="Awaiting payment" value={count('approved')} href={applications('approved')} note={`${money(data.outstanding)} outstanding`} />
         <Tile label="Paid, to be booked" value={count('paid')} href={applications('paid')} note={data.requestedTimes ? `${data.requestedTimes} asked for a time` : undefined} />

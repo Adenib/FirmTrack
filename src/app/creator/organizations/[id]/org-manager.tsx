@@ -70,8 +70,7 @@ export default function OrgManager({
   const [deleteError, setDeleteError] = useState('')
 
   const subMap = Object.fromEntries(subscriptions.map((s) => [s.module, s]))
-  // NotaryTrack isn't on sale yet, so it doesn't count towards the bundle.
-  const allModulesActive = PRICED_MODULES.filter((m) => m !== 'notarytrack').every((m) => subMap[m]?.is_active)
+  const allModulesActive = PRICED_MODULES.every((m) => subMap[m]?.is_active)
 
   const handlePlanChange = async () => {
     setSaving(true)
