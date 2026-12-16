@@ -42,6 +42,11 @@ export type TableConfig = {
   fileColumns?: string[]
   // JSON columns that embed ids of earlier rows; those ids are remapped.
   jsonColumns?: string[]
+  // Columns emptied on restore because they point at a login in the source org.
+  clearColumns?: string[]
+  // uuid columns that are unique platform-wide: kept as they were unless the
+  // source row still exists, in which case the copy gets a new value.
+  regenerateOnClash?: string[]
 }
 
 export const RESTORE_ORDER: TableConfig[] = [
@@ -164,6 +169,20 @@ export const RESTORE_ORDER: TableConfig[] = [
   { name: 'ai_tabular_reviews', idColumn: 'id', fkColumns: { created_by: 'users' } },
   { name: 'ai_tabular_review_rows', idColumn: 'id', fkColumns: { tabular_review_id: 'ai_tabular_reviews', document_id: 'documents' } },
   { name: 'ai_usage_log', idColumn: 'id' },
+
+  // NotaryTrack. Portal clients register again after a restore.
+  { name: 'notarytrack_notary_profiles', idColumn: 'id', fkColumns: { user_id: 'users', verified_by: 'users' }, fileColumns: ['evidence_path'] },
+  { name: 'notarytrack_services', idColumn: 'id' },
+  { name: 'notarytrack_clients', idColumn: 'id', clearColumns: ['auth_user_id'] },
+  { name: 'notarytrack_applications', idColumn: 'id', fkColumns: { client_id: 'notarytrack_clients', service_id: 'notarytrack_services', notary_id: 'notarytrack_notary_profiles', fee_waived_by: 'users', created_by: 'users' } },
+  { name: 'notarytrack_documents', idColumn: 'id', fkColumns: { application_id: 'notarytrack_applications', uploaded_by: 'users' }, fileColumns: ['storage_path'] },
+  { name: 'notarytrack_signatories', idColumn: 'id', fkColumns: { application_id: 'notarytrack_applications' } },
+  { name: 'notarytrack_identity_checks', idColumn: 'id', fkColumns: { application_id: 'notarytrack_applications', signatory_id: 'notarytrack_signatories', checked_by: 'users' } },
+  { name: 'notarytrack_appointments', idColumn: 'id', fkColumns: { application_id: 'notarytrack_applications', notary_id: 'notarytrack_notary_profiles' } },
+  { name: 'notarytrack_payments', idColumn: 'id', fkColumns: { application_id: 'notarytrack_applications', reverses_id: 'notarytrack_payments', recorded_by: 'users' } },
+  { name: 'notarytrack_notarial_acts', idColumn: 'id', fkColumns: { application_id: 'notarytrack_applications', notary_id: 'notarytrack_notary_profiles', recorded_by: 'users' } },
+  { name: 'notarytrack_certificates', idColumn: 'id', fkColumns: { application_id: 'notarytrack_applications', document_id: 'notarytrack_documents', issued_by: 'users' }, regenerateOnClash: ['verification_token'] },
+  { name: 'notarytrack_audit_log', idColumn: 'id', polymorphicColumns: ['application_id', 'entity_id', 'actor_id'] },
 ]
 
 // journal_entries.source_id and ft_calendar_events.linked_id are

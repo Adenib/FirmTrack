@@ -156,11 +156,17 @@ export async function restoreTenantData(
   for (const table of RESTORE_ORDER) {
     const oldRows = backup[table.name] || []
     const newRows: Record<string, unknown>[] = []
+    // Ids are assigned before the rows are built so a table can reference
+    // itself (a payment reversal points at another payment).
     const map = new Map<string, string>()
+    for (const row of oldRows) {
+      if (row.id) map.set(row.id as string, table.idColumn ? crypto.randomUUID() : newOrg.id)
+    }
+    idMaps[table.name] = map
 
     for (const oldRow of oldRows) {
       const newRow: Record<string, unknown> = { ...oldRow }
-      const newId = table.idColumn ? crypto.randomUUID() : newOrg.id
+      const newId = (table.idColumn ? map.get(oldRow.id as string) ?? crypto.randomUUID() : newOrg.id) as string
       if (table.idColumn) newRow.id = newId
       if ('tenant_id' in newRow) newRow.tenant_id = newOrg.id
 
@@ -188,6 +194,8 @@ export async function restoreTenantData(
         filesToCopy.push({ bucket: 'documents', oldPath, newPath, contentType: oldRow.mime_type as string | undefined })
       }
 
+      for (const col of table.clearColumns || []) newRow[col] = null
+
       for (const col of table.jsonColumns || []) {
         newRow[col] = remapJson(oldRow[col], Object.values(idMaps))
       }
@@ -205,7 +213,6 @@ export async function restoreTenantData(
         filesToCopy.push({ bucket: 'request-attachments', oldPath: attachment.path, newPath, contentType: attachment.mime_type })
       }
 
-      if (oldRow.id) map.set(oldRow.id as string, newId)
       newRows.push(newRow)
     }
 
@@ -217,7 +224,11 @@ export async function restoreTenantData(
       if (error?.code === '23505') {
         error = null
         for (const row of newRows) {
-          const { error: rowError } = await supabaseAdmin.from(table.name).insert(row)
+          let { error: rowError } = await supabaseAdmin.from(table.name).insert(row)
+          if (rowError?.code === '23505' && table.regenerateOnClash) {
+            for (const col of table.regenerateOnClash) row[col] = crypto.randomUUID()
+            ;({ error: rowError } = await supabaseAdmin.from(table.name).insert(row))
+          }
           if (!rowError) continue
           if (rowError.code !== '23505') { error = rowError; break }
           inserted--
@@ -228,7 +239,6 @@ export async function restoreTenantData(
       }
       if (error) throw new RestoreError(`Failed to restore ${table.name}: ${error.message}`)
     }
-    idMaps[table.name] = map
     counts[table.name] = inserted
   }
 

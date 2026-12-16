@@ -15,6 +15,7 @@ const MODULES = [
   { key: 'aitrack', label: 'AITrack' },
   { key: 'assettrack', label: 'AssetTrack' },
   { key: 'procuretrack', label: 'ProcureTrack' },
+  { key: 'notarytrack', label: 'NotaryTrack' },
 ]
 
 const TIERS = ['basic', 'standard', 'elite']

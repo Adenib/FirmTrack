@@ -159,6 +159,32 @@ describe('Admin Backup & Restore', () => {
     await seed('ai_tabular_review_rows', { tabular_review_id: review.id, document_id: documentId, document_title: 'D' })
     await seed('ai_usage_log', { feature: 'support_chat', input_tokens: 1, output_tokens: 1 })
 
+    const notary = await seed('notarytrack_notary_profiles', { user_id: me, registration_number: 'SCN-1' })
+    const service = await seed('notarytrack_services', { name: 'Affidavit', category: 'affidavit', fee: 100 })
+    const notaryClient = await seed('notarytrack_clients', { full_name: 'Client One', email: 'client@example.com' })
+    const application = await seed('notarytrack_applications', {
+      reference: 'FTN-1', client_id: notaryClient.id, service_id: service.id, notary_id: notary.id,
+    })
+    const applicationId = application.id
+    const notaryDoc = await seed('notarytrack_documents', {
+      application_id: applicationId, kind: 'final', storage_path: `${tenant.tenantId}/notarytrack/${applicationId}/f.pdf`,
+      filename: 'f.pdf', sha256: 'abc',
+    })
+    const signatory = await seed('notarytrack_signatories', { application_id: applicationId, full_name: 'Signer' })
+    await seed('notarytrack_identity_checks', { application_id: applicationId, signatory_id: signatory.id, id_type: 'nin', outcome: 'passed' })
+    await seed('notarytrack_appointments', { application_id: applicationId, notary_id: notary.id })
+    const payment = await seed('notarytrack_payments', { application_id: applicationId, amount: 100, method: 'cash' })
+    await seed('notarytrack_payments', {
+      application_id: applicationId, amount: -100, method: 'cash', reverses_id: payment.id, reason: 'bounced',
+    })
+    await seed('notarytrack_notarial_acts', { application_id: applicationId, notary_id: notary.id, act_type: 'affidavit', performed_at: today })
+    await seed('notarytrack_certificates', {
+      application_id: applicationId, certificate_number: 'C-1', document_id: notaryDoc.id, document_hash: 'abc',
+    })
+    await seed('notarytrack_audit_log', {
+      application_id: applicationId, entity_type: 'application', entity_id: applicationId, actor_type: 'staff', actor_id: me, event_type: 'created',
+    })
+
     // Organisation details, a logo, and a second user's profile fields.
     const logoPath = `${tenant.tenantId}/logo.png`
     await supabaseAdmin.storage.from('logos').upload(logoPath, new Blob(['logo']), { contentType: 'image/png' })
@@ -297,6 +323,10 @@ describe('Admin Backup & Restore', () => {
       const { data: newTemplates } = await supabaseAdmin.from('recurring_transaction_templates').select('payload').eq('tenant_id', restoredOrgId)
       const { data: newCoa } = await supabaseAdmin.from('chart_of_accounts').select('id').eq('tenant_id', restoredOrgId)
       expect(newCoa!.map((a) => a.id)).toContain(newTemplates![0].payload.lines[0].account_id)
+
+      const { data: newPayments } = await supabaseAdmin.from('notarytrack_payments').select('*').eq('tenant_id', restoredOrgId)
+      const reversal = newPayments!.find((p) => p.reverses_id)
+      expect(newPayments!.map((p) => p.id)).toContain(reversal!.reverses_id)
 
       const { data: newOrg } = await supabaseAdmin.from('organizations').select('logo_path, phone').eq('id', restoredOrgId).single()
       expect(newOrg!.phone).toBe('0800')

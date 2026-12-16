@@ -36,6 +36,8 @@ type ModuleEntry = {
   // Modules with no sub-pages (e.g. DocTrack today) render as a single
   // flat link/button instead of a collapsible group.
   subItems?: SubItem[]
+  // Not yet on sale: hidden, even from owners, unless the tenant has it.
+  hideUntilActive?: boolean
 }
 
 // MovementTrack and TaskTrack live under the HRTrack group (via distinct
@@ -152,6 +154,14 @@ const MODULES: ModuleEntry[] = [
     ],
   },
   {
+    key: 'notarytrack',
+    label: 'NotaryTrack',
+    href: '/notarytrack',
+    description: 'Notarisation applications, appointments, payments received and certificate verification.',
+    icon: FileCheckIcon,
+    hideUntilActive: true,
+  },
+  {
     key: 'calentrack',
     label: 'CalenTrack',
     href: '/calentrack',
@@ -245,7 +255,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const groupHasAnyActiveItem = (mod: ModuleEntry) =>
     mod.subItems ? mod.subItems.some((item) => activeModules.includes(item.key)) : activeModules.includes(mod.key)
 
-  const visibleModules = isPrivileged ? MODULES : MODULES.filter((mod) => groupHasAnyActiveItem(mod))
+  const visibleModules = MODULES.filter(
+    (mod) => groupHasAnyActiveItem(mod) || (isPrivileged && !mod.hideUntilActive)
+  )
 
   const toggleExpanded = (key: string) => {
     setExpanded((prev) => {

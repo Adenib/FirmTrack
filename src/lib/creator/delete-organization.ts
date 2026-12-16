@@ -56,6 +56,17 @@ const TABLES_IN_ORDER = [
   'assettrack_tickets',
   'assettrack_assets',
   'assettrack_sync_settings',
+  // NotaryTrack -- children before parents. Documents, payments and the
+  // audit log have DELETE revoked and go by cascade instead.
+  'notarytrack_certificates',
+  'notarytrack_notarial_acts',
+  'notarytrack_appointments',
+  'notarytrack_identity_checks',
+  'notarytrack_signatories',
+  'notarytrack_applications',
+  'notarytrack_clients',
+  'notarytrack_services',
+  'notarytrack_notary_profiles',
   // ProcureTrack -- children before parents, and the whole block before
   // 'journal_entries' above (procuretrack_payments.journal_entry_id has no
   // cascade) and before 'users' below (procuretrack_requisitions.requested_by
@@ -135,6 +146,23 @@ export async function deleteOrganization(
     .not('auth_user_id', 'is', null)
   const vendorAuthUserIds = (vendorPortalUsers || []).map((v) => v.auth_user_id as string)
 
+  // NotaryTrack clients likewise, except that one person can be a client of
+  // several firms with a single login -- only remove logins no one else uses.
+  const { data: notaryClients } = await supabaseAdmin
+    .from('notarytrack_clients')
+    .select('auth_user_id')
+    .eq('tenant_id', orgId)
+    .not('auth_user_id', 'is', null)
+  const notaryAuthUserIds: string[] = []
+  for (const { auth_user_id } of notaryClients || []) {
+    const { count } = await supabaseAdmin
+      .from('notarytrack_clients')
+      .select('id', { count: 'exact', head: true })
+      .eq('auth_user_id', auth_user_id)
+      .neq('tenant_id', orgId)
+    if (count === 0) notaryAuthUserIds.push(auth_user_id as string)
+  }
+
   for (const bucket of [...ATTACHMENT_BUCKETS, 'logos']) {
     await destroyFiles(supabaseAdmin, orgId, bucket).catch((e: Error) => {
       result.tableErrors.push({ table: `storage(${bucket})`, message: e.message })
@@ -146,7 +174,7 @@ export async function deleteOrganization(
     if (error) result.tableErrors.push({ table, message: error.message })
   }
 
-  for (const userId of [...userIds, ...vendorAuthUserIds]) {
+  for (const userId of [...userIds, ...vendorAuthUserIds, ...notaryAuthUserIds]) {
     const { error } = await supabaseAdmin.auth.admin.deleteUser(userId)
     if (error) result.userDeleteErrors.push({ userId, message: error.message })
   }

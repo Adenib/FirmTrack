@@ -4,10 +4,10 @@ import path from 'path'
 import { RESTORE_ORDER } from '@/lib/backup/tenant-tables'
 
 // Checks the hand-maintained backup list against the migrations for the
-// ProcureTrack/AssetTrack tables: none missing, every foreign key remapped,
+// ProcureTrack/AssetTrack/NotaryTrack tables: none missing, every foreign key remapped,
 // and every parent restored before its children.
 const dir = path.resolve(__dirname, '../../supabase/migrations')
-const sql = readdirSync(dir).filter((f) => /assettrack|procuretrack/.test(f)).sort()
+const sql = readdirSync(dir).filter((f) => /assettrack|procuretrack|notarytrack/.test(f)).sort()
   .map((f) => readFileSync(path.join(dir, f), 'utf-8')).join('\n')
 
 const tables = [...sql.matchAll(/create table if not exists public\.(\w+) \(([\s\S]*?)\n\);/g)]
@@ -27,7 +27,7 @@ describe('backup table list', () => {
     for (const [, column, parent] of body.matchAll(/^\s+(\w+) uuid[^\n]*references public\.(\w+)\(id\)/gm)) {
       if (column === 'tenant_id') continue
       expect(config.fkColumns?.[column], `${name}.${column}`).toBe(parent)
-      if (parent !== 'users') expect(position(parent), `${parent} before ${name}`).toBeLessThan(position(name))
+      if (parent !== 'users' && parent !== name) expect(position(parent), `${parent} before ${name}`).toBeLessThan(position(name))
     }
   })
 })

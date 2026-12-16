@@ -6,7 +6,7 @@ import Link from 'next/link'
 
 const MODULES = [
   'timetrack', 'movementtrack', 'tasktrack',
-  'billtrack', 'accounttrack', 'doctrack', 'hrtrack', 'admin', 'ai_support', 'aitrack', 'assettrack', 'procuretrack'
+  'billtrack', 'accounttrack', 'doctrack', 'hrtrack', 'admin', 'ai_support', 'aitrack', 'assettrack', 'procuretrack', 'notarytrack'
 ]
 
 // Modules that participate in standard tier/rebate pricing -- 'admin' is
@@ -70,7 +70,8 @@ export default function OrgManager({
   const [deleteError, setDeleteError] = useState('')
 
   const subMap = Object.fromEntries(subscriptions.map((s) => [s.module, s]))
-  const allModulesActive = PRICED_MODULES.every((m) => subMap[m]?.is_active)
+  // NotaryTrack isn't on sale yet, so it doesn't count towards the bundle.
+  const allModulesActive = PRICED_MODULES.filter((m) => m !== 'notarytrack').every((m) => subMap[m]?.is_active)
 
   const handlePlanChange = async () => {
     setSaving(true)
