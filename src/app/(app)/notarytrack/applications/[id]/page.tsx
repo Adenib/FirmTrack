@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
 import { STATUS_LABELS } from '@/lib/notarytrack/lifecycle'
 import AppointmentSection from './appointment-section'
+import CompletionSection from './completion-section'
 import PaymentSection from './payment-section'
 import { button, card, input, json, type Detail } from './shared'
 
@@ -104,8 +105,9 @@ export default function ApplicationPage() {
         {a.status === 'under_review' && !data.actions.some((x) => x.to === 'approved') && (
           <p className="text-xs text-gray-500 mt-2">Waiting for the assigned Notary to decide.</p>
         )}
-        {a.status === 'awaiting_notary_action' && <p className="text-xs text-gray-500 mt-2">Recording the notarial act is not built yet.</p>}
       </section>
+
+      {(data.act || a.status === 'awaiting_notary_action') && <CompletionSection id={id} data={data} busy={busy} run={run} />}
 
       {/* Money and bookings only exist once the Notary has approved. */}
       {(data.payments.length > 0 || data.appointments.length > 0 || ['approved', 'paid', 'scheduled', 'awaiting_notary_action'].includes(a.status)) && (

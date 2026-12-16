@@ -2,6 +2,10 @@ import type { ApplicationStatus } from '@/lib/notarytrack/lifecycle'
 
 export type Detail = {
   firmName: string
+  isAssignedNotary: boolean
+  mfaVerified: boolean
+  act: { act_type: string; performed_at: string; enr_reference: string | null; enr_not_applicable_reason: string | null; notary_name: string | null; registration_number: string | null } | null
+  certificate: { certificate_number: string; status: string; withdrawn_reason: string | null; document_hash: string; verify_url: string; qr: string } | null
   balance: number
   payments: { id: string; amount: number; method: string; reference: string | null; received_on: string; reverses_id: string | null; reason: string | null; receipt_number: string | null; reversed: boolean; recorded_by_name: string | null }[]
   appointments: { id: string; office: string; confirmed_at: string; status: string }[]
@@ -15,7 +19,7 @@ export type Detail = {
     notes: string | null
     notary_id: string | null
     client: { full_name: string; email: string; phone: string | null; company_name: string | null }
-    service: { name: string; required_documents: string[]; witnesses_required: number }
+    service: { name: string; category: string; required_documents: string[]; witnesses_required: number }
   }
   documents: { id: string; kind: string; version: number; filename: string; sha256: string; can_view: boolean }[]
   signatories: { id: string; full_name: string; role: string }[]

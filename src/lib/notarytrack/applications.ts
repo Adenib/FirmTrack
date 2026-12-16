@@ -16,15 +16,18 @@ export async function loadApplication(context: StaffContext, id: string) {
 
   const child = (table: string, order: string) =>
     supabaseAdmin.from(table).select('*').eq('application_id', application.id).eq('tenant_id', context.tenantId).order(order)
-  const [documents, signatories, checks, payments, appointments, notaries] = await Promise.all([
+  const [documents, signatories, checks, payments, appointments, acts, certificates, notaries] = await Promise.all([
     child('notarytrack_documents', 'created_at'),
     child('notarytrack_signatories', 'created_at'),
     child('notarytrack_identity_checks', 'checked_at'),
     child('notarytrack_payments', 'created_at'),
     child('notarytrack_appointments', 'created_at'),
+    child('notarytrack_notarial_acts', 'created_at'),
+    child('notarytrack_certificates', 'issued_at'),
     supabaseAdmin.from('notarytrack_notary_profiles').select('id, user_id, status, expires_on').eq('tenant_id', context.tenantId),
   ])
-  const failed = documents.error || signatories.error || checks.error || payments.error || appointments.error || notaries.error
+  const failed = documents.error || signatories.error || checks.error || payments.error || appointments.error
+    || acts.error || certificates.error || notaries.error
   if (failed) throw new Error(failed.message)
 
   const today = new Date().toISOString().slice(0, 10)
@@ -50,6 +53,10 @@ export async function loadApplication(context: StaffContext, id: string) {
     checks: checks.data!,
     payments: payments.data!,
     appointments: appointments.data!,
+    act: acts.data!.at(-1) || null,
+    certificate: certificates.data!.at(-1) || null,
+    // The copy the Notary certifies. Uploads stop once the act is recorded.
+    finalDocument: documents.data!.filter((d) => d.kind === 'final').at(-1) || null,
     balance: balanceDue(application.fee, payments.data!, !!application.fee_waived_reason),
     usableNotaryIds: usable.map((n) => n.id),
     facts,

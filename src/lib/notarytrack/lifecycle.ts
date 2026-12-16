@@ -2,7 +2,8 @@
 // the API enforces it and tells the screen which actions to offer.
 //
 // After approval the status follows the payments and appointments on record
-// (see followingStatus). The notarial act and completion are not built yet.
+// (see followingStatus). Recording the notarial act and registering it carry
+// their own data, so those two steps live in the completion route.
 
 export type ApplicationStatus =
   | 'draft' | 'submitted' | 'under_review' | 'correction_required' | 'approved' | 'paid'

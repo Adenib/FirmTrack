@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server'
+import QRCode from 'qrcode'
+import { createClient as createServerClient } from '@/lib/supabase/server'
 import { getStaffContext, logStaffEvent, supabaseAdmin } from '@/lib/notarytrack/context'
 import { loadApplication, syncStatus } from '@/lib/notarytrack/applications'
 import { withReceiptNumbers } from '@/lib/notarytrack/payments'
@@ -7,7 +9,7 @@ import { availableActions, moveError, EDITABLE_STATUSES, type ApplicationStatus 
 type Params = { params: Promise<{ id: string }> }
 const notFound = () => NextResponse.json({ error: 'Application not found' }, { status: 404 })
 
-export async function GET(_request: Request, { params }: Params) {
+export async function GET(request: Request, { params }: Params) {
   const { context, response } = await getStaffContext()
   if (response) return response
   const loaded = await loadApplication(context, (await params).id)
@@ -17,7 +19,7 @@ export async function GET(_request: Request, { params }: Params) {
   const [firm, users, notaries, events] = await Promise.all([
     supabaseAdmin.from('organizations').select('name').eq('id', context.tenantId).single(),
     supabaseAdmin.from('users').select('id, full_name, email').eq('tenant_id', context.tenantId),
-    supabaseAdmin.from('notarytrack_notary_profiles').select('id, user_id').eq('tenant_id', context.tenantId),
+    supabaseAdmin.from('notarytrack_notary_profiles').select('id, user_id, registration_number').eq('tenant_id', context.tenantId),
     supabaseAdmin
       .from('notarytrack_audit_log')
       .select('id, event_type, reason, actor_id, created_at')
@@ -27,8 +29,23 @@ export async function GET(_request: Request, { params }: Params) {
   ])
   const nameOf = new Map((users.data || []).map((u) => [u.id, u.full_name || u.email]))
 
+  let certificate = null
+  if (loaded.certificate) {
+    const origin = process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin
+    const verifyUrl = `${origin}/verify/${loaded.certificate.verification_token}`
+    certificate = { ...loaded.certificate, verify_url: verifyUrl, qr: await QRCode.toDataURL(verifyUrl, { margin: 1, width: 240 }) }
+  }
+  const act = loaded.act
+  const notary = (notaries.data || []).find((n) => n.id === act?.notary_id)
+  const supabase = await createServerClient()
+  const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
+
   return NextResponse.json({
     application,
+    act: act && { ...act, notary_name: (notary && nameOf.get(notary.user_id)) || null, registration_number: notary?.registration_number || null },
+    certificate,
+    isAssignedNotary: facts.isAssignedNotary,
+    mfaVerified: aal?.currentLevel === 'aal2',
     firmName: firm.data?.name || '',
     payments: withReceiptNumbers(application.reference, loaded.payments)
       .map((p) => ({ ...p, recorded_by_name: nameOf.get(p.recorded_by) || null })),

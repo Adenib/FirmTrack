@@ -76,6 +76,8 @@ export async function proxy(request: NextRequest) {
     path.startsWith('/mfa/challenge') ||
     path.startsWith('/pending-approval') ||
     path === '/vendor-portal/login' ||
+    // Public certificate check, for whoever is handed the document.
+    path.startsWith('/verify/') ||
     path.startsWith('/auth/signout')
 
   if ((!user || sessionRevoked) && !exemptFromAuthRedirect) {

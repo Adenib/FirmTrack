@@ -7,8 +7,8 @@ import { DOCUMENTS_BUCKET, MAX_DOCUMENT_SIZE, ALLOWED_DOCUMENT_TYPES } from '@/l
 
 type Params = { params: Promise<{ id: string }> }
 
-// 'final' belongs to the completion step, not here.
-const KINDS = ['original', 'identification', 'supporting']
+// 'final' is the notarised copy, added once the client has been seen.
+const KINDS = ['original', 'identification', 'supporting', 'final']
 const FILE_TYPES = [
   'application/pdf', 'image/jpeg', 'image/png',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -42,15 +42,18 @@ export async function POST(request: Request, { params }: Params) {
   if (response) return response
   const loaded = await loadApplication(context, (await params).id)
   if (!loaded) return NextResponse.json({ error: 'Application not found' }, { status: 404 })
-  if (!EDITABLE_STATUSES.includes(loaded.facts.status)) {
-    return NextResponse.json({ error: 'Documents can no longer be added' }, { status: 400 })
-  }
-
   const form = await request.formData()
   const kind = form.get('kind')
   const file = form.get('file')
   if (typeof kind !== 'string' || !KINDS.includes(kind) || !(file instanceof File)) {
     return NextResponse.json({ error: `kind (${KINDS.join(', ')}) and file are required` }, { status: 400 })
+  }
+  const open = kind === 'final'
+    ? loaded.facts.status === 'awaiting_notary_action'
+    : EDITABLE_STATUSES.includes(loaded.facts.status)
+  if (!open) {
+    const error = kind === 'final' ? 'The final copy is added after the client has attended' : 'Documents can no longer be added'
+    return NextResponse.json({ error }, { status: 400 })
   }
   if (!FILE_TYPES.includes(file.type)) return NextResponse.json({ error: 'Upload a PDF, DOCX, JPG or PNG' }, { status: 400 })
   if (file.size === 0 || file.size > MAX_DOCUMENT_SIZE) {

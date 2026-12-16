@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { listStorageFiles } from '../../src/lib/storage/list-files'
 
 const APP_URL = 'http://localhost:3000'
 
@@ -140,14 +141,10 @@ async function destroyTestAttachments(tenantId: string) {
   }
 }
 
-// Same shape as destroyTestAttachments -- documents/{tenantId}/{documentId}/{versionedFile}.
+// Modules nest to different depths under documents/{tenantId}/.
 async function destroyTestDocuments(tenantId: string) {
-  const { data: documentDirs } = await supabaseAdmin.storage.from('documents').list(tenantId)
-  for (const dir of documentDirs || []) {
-    const { data: files } = await supabaseAdmin.storage.from('documents').list(`${tenantId}/${dir.name}`)
-    const paths = (files || []).map((f) => `${tenantId}/${dir.name}/${f.name}`)
-    if (paths.length) await supabaseAdmin.storage.from('documents').remove(paths)
-  }
+  const paths = await listStorageFiles(supabaseAdmin, 'documents', tenantId)
+  if (paths.length) await supabaseAdmin.storage.from('documents').remove(paths)
 }
 
 // Flat path, unlike the other two -- {tenantId}/logo.<ext>, no sub-id.

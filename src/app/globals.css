@@ -47,7 +47,7 @@ body {
 }
 
 /* Print just the matter summary card (TimeTrack) or a NotaryTrack receipt
-   when one is on the page,
+   or certificate when one is on the page,
    hiding everything else — nav, filters, saved-entries table, etc.
    Standard "print one element" technique: hide everything via visibility
    (so layout isn't affected by conditional display), then re-show only
@@ -59,13 +59,13 @@ body {
 
   #matter-summary-print-area,
   #matter-summary-print-area *,
-  #receipt-print-area,
-  #receipt-print-area * {
+  #notary-print-area,
+  #notary-print-area * {
     visibility: visible;
   }
 
   #matter-summary-print-area,
-  #receipt-print-area {
+  #notary-print-area {
     position: absolute;
     top: 0;
     left: 0;

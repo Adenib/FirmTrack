@@ -65,7 +65,7 @@ export default function ApplicationsPage() {
   return (
     <div className="p-8 max-w-4xl">
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Applications</h1>
-      <p className="text-gray-600 mb-6">Notarisation requests, from draft to the client&apos;s appointment.</p>
+      <p className="text-gray-600 mb-6">Notarisation requests, from draft to certificate.</p>
       {error && <p className="text-sm text-red-600 mb-4">{error}</p>}
 
       {data && data.services.length === 0 ? (
