@@ -1,11 +1,7 @@
 // Emails a single-use sign-in link to a portal client.
 import { supabaseAdmin } from './context'
+import { escapeHtml, sendEmail } from './email'
 import { isOtherKindOfUser, type Firm } from './portal'
-
-const sender = () => process.env.NOTARYTRACK_FROM_EMAIL || process.env.BILLTRACK_FROM_EMAIL
-export const emailIsConfigured = () => !!(process.env.RESEND_API_KEY && sender())
-
-const escape = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
 // Records the request and says whether it is over a limit. Recording first
 // means requests sent all at once still count each other.
@@ -46,16 +42,11 @@ export async function sendSignInLink(firm: Firm, email: string, origin: string) 
   if (await isOtherKindOfUser(data.user.id)) return
 
   const url = `${origin}/notary-portal/${firm.slug}/confirm?token_hash=${data.properties.hashed_token}&type=${data.properties.verification_type}`
-  const res = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      from: `${firm.name.replace(/[<>"\r\n,]/g, '')} <${sender()}>`,
-      to: [email],
-      subject: `Your sign-in link for ${firm.name}`,
-      html: `<p>Use this link to sign in to the ${escape(firm.name)} notarisation portal. It works once and expires shortly.</p>
-<p><a href="${escape(url)}">Sign in</a></p><p>If you did not ask for this, ignore this email.</p>`,
-    }),
+  await sendEmail({
+    to: email,
+    fromName: firm.name,
+    subject: `Your sign-in link for ${firm.name}`,
+    html: `<p>Use this link to sign in to the ${escapeHtml(firm.name)} notarisation portal. It works once and expires shortly.</p>
+<p><a href="${escapeHtml(url)}">Sign in</a></p><p>If you did not ask for this, ignore this email.</p>`,
   })
-  if (!res.ok) console.error('Portal sign-in email failed:', res.status, await res.text())
 }

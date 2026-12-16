@@ -1,4 +1,5 @@
-import { NextResponse } from 'next/server'
+import { after, NextResponse } from 'next/server'
+import { notify } from '@/lib/notarytrack/notify'
 import { getStaffContext, logStaffEvent, supabaseAdmin } from '@/lib/notarytrack/context'
 import { loadApplication, syncStatus } from '@/lib/notarytrack/applications'
 import { FOLLOWING_STATUSES } from '@/lib/notarytrack/lifecycle'
@@ -17,12 +18,13 @@ export async function POST(request: Request, { params }: Params) {
   const body = await request.json()
   const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
 
-  const record = async (entityId: string, eventType: string, metadata: Record<string, unknown>) => {
+  const record = async (entityId: string, eventType: 'payment_recorded' | 'payment_reversed' | 'fee_waived', metadata: Record<string, unknown>) => {
     await logStaffEvent(context, {
       entityType: 'payment', entityId, applicationId: application.id, eventType,
       reason: reason || undefined, metadata,
     })
     await syncStatus(context, application.id)
+    after(() => notify(context.tenantId, application.id, eventType, context.userId))
   }
   const insert = async (row: Record<string, unknown>) =>
     supabaseAdmin

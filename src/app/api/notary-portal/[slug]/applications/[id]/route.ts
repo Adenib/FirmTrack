@@ -1,4 +1,5 @@
-import { NextResponse } from 'next/server'
+import { after, NextResponse } from 'next/server'
+import { notify } from '@/lib/notarytrack/notify'
 import { supabaseAdmin } from '@/lib/notarytrack/context'
 import { loadOwnApplication, logClientEvent, requireClient } from '@/lib/notarytrack/portal'
 import { moveError } from '@/lib/notarytrack/lifecycle'
@@ -78,5 +79,6 @@ export async function PATCH(_request: Request, { params }: Params) {
   await logClientEvent(session, {
     entityType: 'application', entityId: data.id, applicationId: data.id, eventType: 'status_submitted',
   })
+  after(() => notify(session.firm.id, data.id, 'submitted'))
   return NextResponse.json({ ok: true })
 }

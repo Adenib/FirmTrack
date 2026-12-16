@@ -1,4 +1,5 @@
-import { NextResponse } from 'next/server'
+import { after, NextResponse } from 'next/server'
+import { notify } from '@/lib/notarytrack/notify'
 import { getStaffContext, logStaffEvent, supabaseAdmin } from '@/lib/notarytrack/context'
 import { loadApplication, syncStatus } from '@/lib/notarytrack/applications'
 
@@ -48,6 +49,7 @@ export async function POST(request: Request, { params }: Params) {
     metadata: { confirmed_at: new Date(when).toISOString(), office },
   })
   await syncStatus(context, application.id)
+  after(() => notify(context.tenantId, application.id, 'appointment_booked', context.userId))
   return NextResponse.json({ appointment: data }, { status: 201 })
 }
 
@@ -87,5 +89,7 @@ export async function PATCH(request: Request, { params }: Params) {
     eventType: `appointment_${body.status}`, reason: reason || undefined,
   })
   await syncStatus(context, application.id)
+  const event = ({ cancelled: 'appointment_cancelled', no_show: 'appointment_missed' } as const)[body.status as 'cancelled' | 'no_show']
+  if (event) after(() => notify(context.tenantId, application.id, event, context.userId))
   return NextResponse.json({ appointment: data })
 }

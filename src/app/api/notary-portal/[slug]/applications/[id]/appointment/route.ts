@@ -1,4 +1,5 @@
-import { NextResponse } from 'next/server'
+import { after, NextResponse } from 'next/server'
+import { notify } from '@/lib/notarytrack/notify'
 import { supabaseAdmin } from '@/lib/notarytrack/context'
 import { loadOwnApplication, logClientEvent, requireClient } from '@/lib/notarytrack/portal'
 
@@ -34,5 +35,6 @@ export async function POST(request: Request, { params }: Params) {
   await logClientEvent(session, {
     entityType: 'appointment', entityId: data.id, applicationId: loaded.application.id, eventType: 'appointment_requested',
   })
+  after(() => notify(session.firm.id, loaded.application.id, 'appointment_requested'))
   return NextResponse.json({ ok: true }, { status: 201 })
 }

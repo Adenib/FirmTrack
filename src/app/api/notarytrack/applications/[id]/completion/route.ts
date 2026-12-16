@@ -1,4 +1,5 @@
-import { NextResponse } from 'next/server'
+import { after, NextResponse } from 'next/server'
+import { notify } from '@/lib/notarytrack/notify'
 import { createClient as createServerClient } from '@/lib/supabase/server'
 import { getStaffContext, logStaffEvent, supabaseAdmin, type StaffContext } from '@/lib/notarytrack/context'
 import { loadApplication } from '@/lib/notarytrack/applications'
@@ -65,6 +66,7 @@ export async function POST(request: Request, { params }: Params) {
       return bad(error.message, 500)
     }
     await log('act_recorded', 'notarial_act', data.id, { act_type: actType, document_id: finalDocument.id, sha256: finalDocument.sha256 })
+    after(() => notify(context.tenantId, application.id, 'act_recorded', context.userId))
     return NextResponse.json({ act: data }, { status: 201 })
   }
 
@@ -107,6 +109,7 @@ export async function POST(request: Request, { params }: Params) {
       .single()
     if (error) return undo(error.message)
     await log('completed', 'certificate', data.id, reference ? { enr_reference: reference } : {}, reference ? undefined : notApplicable)
+    after(() => notify(context.tenantId, application.id, 'completed', context.userId))
     return NextResponse.json({ certificate: data }, { status: 201 })
   }
 
@@ -122,6 +125,7 @@ export async function POST(request: Request, { params }: Params) {
       .eq('tenant_id', context.tenantId)
     if (error) return bad(error.message, 500)
     await log('certificate_withdrawn', 'certificate', certificate.id, {}, reason)
+    after(() => notify(context.tenantId, application.id, 'certificate_withdrawn', context.userId))
     return NextResponse.json({ ok: true })
   }
 

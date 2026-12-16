@@ -1,4 +1,5 @@
-import { NextResponse } from 'next/server'
+import { after, NextResponse } from 'next/server'
+import { notify } from '@/lib/notarytrack/notify'
 import QRCode from 'qrcode'
 import { createClient as createServerClient } from '@/lib/supabase/server'
 import { getStaffContext, logStaffEvent, supabaseAdmin } from '@/lib/notarytrack/context'
@@ -131,6 +132,10 @@ export async function PATCH(request: Request, { params }: Params) {
     entityType: 'application', entityId: application.id, applicationId: application.id, eventType, reason,
     metadata: { previous_status: application.status, ...(body.notary_id !== undefined ? { notary_id: body.notary_id || null } : {}) },
   })
+  const announce = ['submitted', 'approved', 'correction_required', 'rejected', 'cancelled'] as const
+  const event = announce.find((s) => s === update.status) || (update.notary_id ? 'notary_assigned' as const : null)
+  if (event) after(() => notify(context.tenantId, application.id, event, context.userId))
+
   // A service with no fee goes straight from approved to paid.
   if (update.status === 'approved') await syncStatus(context, application.id)
   return NextResponse.json({ application: data })

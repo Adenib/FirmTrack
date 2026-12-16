@@ -1,7 +1,8 @@
 import { after, NextResponse } from 'next/server'
 import { getClientIp } from '@/lib/audit-log'
 import { findFirm } from '@/lib/notarytrack/portal'
-import { emailIsConfigured, sendSignInLink, tooManyRequests } from '@/lib/notarytrack/portal-link'
+import { emailIsConfigured } from '@/lib/notarytrack/email'
+import { sendSignInLink, tooManyRequests } from '@/lib/notarytrack/portal-link'
 
 type Params = { params: Promise<{ slug: string }> }
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status })
