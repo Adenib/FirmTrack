@@ -10,10 +10,11 @@ export default async function NotaryTrackOverviewPage() {
     <div className="p-8 max-w-3xl">
       <h1 className="text-2xl font-bold text-gray-900 mb-1">NotaryTrack</h1>
       <p className="text-gray-600 mb-6">
-        Set up your Notaries and services. Applications, appointments and payments are still being built.
+        Take applications through to the Notary&apos;s approval. Appointments and payments are still being built.
       </p>
       <div className="flex flex-wrap gap-3">
-        <Link href="/notarytrack/notaries" className="bg-blue-600 text-white px-4 py-2 rounded-md text-sm hover:bg-blue-700">Notaries</Link>
+        <Link href="/notarytrack/applications" className="bg-blue-600 text-white px-4 py-2 rounded-md text-sm hover:bg-blue-700">Applications</Link>
+        <Link href="/notarytrack/notaries" className="border border-gray-300 text-gray-700 px-4 py-2 rounded-md text-sm hover:bg-gray-50">Notaries</Link>
         <Link href="/notarytrack/services" className="border border-gray-300 text-gray-700 px-4 py-2 rounded-md text-sm hover:bg-gray-50">Services</Link>
       </div>
     </div>

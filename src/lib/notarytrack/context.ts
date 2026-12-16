@@ -36,10 +36,14 @@ export async function getStaffContext(
 
 export async function logStaffEvent(
   context: StaffContext,
-  event: { entityType: string; entityId: string; eventType: string; reason?: string; metadata?: Record<string, unknown> }
+  event: {
+    entityType: string; entityId: string; eventType: string
+    applicationId?: string; reason?: string; metadata?: Record<string, unknown>
+  }
 ) {
   const { error } = await supabaseAdmin.from('notarytrack_audit_log').insert({
     tenant_id: context.tenantId,
+    application_id: event.applicationId ?? null,
     entity_type: event.entityType,
     entity_id: event.entityId,
     actor_type: 'staff',

@@ -162,6 +162,7 @@ const MODULES: ModuleEntry[] = [
     hideUntilActive: true,
     subItems: [
       { key: 'notarytrack', label: 'Overview', href: '/notarytrack' },
+      { key: 'notarytrack', label: 'Applications', href: '/notarytrack/applications' },
       { key: 'notarytrack', label: 'Notaries', href: '/notarytrack/notaries' },
       { key: 'notarytrack', label: 'Services', href: '/notarytrack/services' },
     ],
