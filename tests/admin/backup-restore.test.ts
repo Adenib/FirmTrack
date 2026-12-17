@@ -174,6 +174,12 @@ describe('Admin Backup & Restore', () => {
     const signatory = await seed('notarytrack_signatories', { application_id: applicationId, full_name: 'Signer' })
     await seed('notarytrack_identity_checks', { application_id: applicationId, signatory_id: signatory.id, id_type: 'nin', outcome: 'passed' })
     await seed('notarytrack_appointments', { application_id: applicationId, notary_id: notary.id })
+    await seed('notarytrack_availability', { notary_id: notary.id, weekday: 1, start_time: '09:00', end_time: '17:00' })
+    await seed('notarytrack_time_off', { notary_id: notary.id, starts_on: today, ends_on: today, reason: 'Leave' })
+    const notaryCase = await seed('notarytrack_cases', {
+      reference: 'CASE-0001', application_id: applicationId, kind: 'complaint', title: 'Slow', assigned_to: me, opened_by: me,
+    })
+    await seed('notarytrack_case_notes', { case_id: notaryCase.id, body: 'Called the client', author_id: me })
     const payment = await seed('notarytrack_payments', { application_id: applicationId, amount: 100, method: 'cash' })
     await seed('notarytrack_payments', {
       application_id: applicationId, amount: -100, method: 'cash', reverses_id: payment.id, reason: 'bounced',
@@ -328,6 +334,15 @@ describe('Admin Backup & Restore', () => {
       const { data: newPayments } = await supabaseAdmin.from('notarytrack_payments').select('*').eq('tenant_id', restoredOrgId)
       const { data: newSettings } = await supabaseAdmin.from('notarytrack_settings').select('payment_instructions').eq('tenant_id', restoredOrgId)
       expect(newSettings).toEqual([{ payment_instructions: 'Test Bank 0123456789' }])
+      // The new tables point at the restored copies, not the originals.
+      const { data: newCases } = await supabaseAdmin.from('notarytrack_cases').select('id, application_id').eq('tenant_id', restoredOrgId)
+      const { data: newApps } = await supabaseAdmin.from('notarytrack_applications').select('id').eq('tenant_id', restoredOrgId)
+      expect(newApps!.map((a) => a.id)).toContain(newCases![0].application_id)
+      const { data: newNotes } = await supabaseAdmin.from('notarytrack_case_notes').select('case_id').eq('tenant_id', restoredOrgId)
+      expect(newNotes![0].case_id).toBe(newCases![0].id)
+      const { data: newHours } = await supabaseAdmin.from('notarytrack_availability').select('notary_id').eq('tenant_id', restoredOrgId)
+      const { data: newProfiles } = await supabaseAdmin.from('notarytrack_notary_profiles').select('id').eq('tenant_id', restoredOrgId)
+      expect(newProfiles!.map((n) => n.id)).toContain(newHours![0].notary_id)
       const reversal = newPayments!.find((p) => p.reverses_id)
       expect(newPayments!.map((p) => p.id)).toContain(reversal!.reverses_id)
 

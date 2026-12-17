@@ -173,9 +173,13 @@ export const RESTORE_ORDER: TableConfig[] = [
   // NotaryTrack. Portal clients register again after a restore.
   { name: 'notarytrack_settings', idColumn: 'id' },
   { name: 'notarytrack_notary_profiles', idColumn: 'id', fkColumns: { user_id: 'users', verified_by: 'users' }, fileColumns: ['evidence_path'] },
+  { name: 'notarytrack_availability', idColumn: 'id', fkColumns: { notary_id: 'notarytrack_notary_profiles' } },
+  { name: 'notarytrack_time_off', idColumn: 'id', fkColumns: { notary_id: 'notarytrack_notary_profiles' } },
   { name: 'notarytrack_services', idColumn: 'id' },
   { name: 'notarytrack_clients', idColumn: 'id', clearColumns: ['auth_user_id'] },
   { name: 'notarytrack_applications', idColumn: 'id', fkColumns: { client_id: 'notarytrack_clients', service_id: 'notarytrack_services', notary_id: 'notarytrack_notary_profiles', fee_waived_by: 'users', created_by: 'users' } },
+  { name: 'notarytrack_cases', idColumn: 'id', fkColumns: { application_id: 'notarytrack_applications', raised_by_client_id: 'notarytrack_clients', assigned_to: 'users', opened_by: 'users', resolved_by: 'users' } },
+  { name: 'notarytrack_case_notes', idColumn: 'id', fkColumns: { case_id: 'notarytrack_cases', author_id: 'users' } },
   { name: 'notarytrack_documents', idColumn: 'id', fkColumns: { application_id: 'notarytrack_applications', uploaded_by: 'users' }, fileColumns: ['storage_path'] },
   { name: 'notarytrack_signatories', idColumn: 'id', fkColumns: { application_id: 'notarytrack_applications' } },
   { name: 'notarytrack_identity_checks', idColumn: 'id', fkColumns: { application_id: 'notarytrack_applications', signatory_id: 'notarytrack_signatories', checked_by: 'users' } },
@@ -183,6 +187,8 @@ export const RESTORE_ORDER: TableConfig[] = [
   { name: 'notarytrack_payments', idColumn: 'id', fkColumns: { application_id: 'notarytrack_applications', reverses_id: 'notarytrack_payments', recorded_by: 'users' } },
   { name: 'notarytrack_notarial_acts', idColumn: 'id', fkColumns: { application_id: 'notarytrack_applications', notary_id: 'notarytrack_notary_profiles', recorded_by: 'users' } },
   { name: 'notarytrack_certificates', idColumn: 'id', fkColumns: { application_id: 'notarytrack_applications', document_id: 'notarytrack_documents', issued_by: 'users' }, regenerateOnClash: ['verification_token'] },
+  // The restored log is chained afresh by its trigger, which also builds the
+  // firm's notarytrack_audit_heads row, so that table is not backed up.
   { name: 'notarytrack_audit_log', idColumn: 'id', polymorphicColumns: ['application_id', 'entity_id', 'actor_id'] },
 ]
 

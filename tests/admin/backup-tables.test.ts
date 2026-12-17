@@ -12,7 +12,8 @@ const sql = readdirSync(dir).filter((f) => /assettrack|procuretrack|notarytrack/
 
 const tables = [...sql.matchAll(/create table if not exists public\.(\w+) \(([\s\S]*?)\n\);/g)]
   .map(([, name, body]) => ({ name, body }))
-  .filter((t) => t.name !== 'vendor_portal_users')
+  // audit_heads is rebuilt by the audit log's trigger when it is restored.
+  .filter((t) => !['vendor_portal_users', 'notarytrack_audit_heads'].includes(t.name))
 
 const position = (name: string) => RESTORE_ORDER.findIndex((t) => t.name === name)
 
