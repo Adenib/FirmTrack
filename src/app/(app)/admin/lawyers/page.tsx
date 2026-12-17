@@ -71,6 +71,7 @@ export default function LawyersPage() {
   const [rateType, setRateType] = useState('A')
   const [rateAmount, setRateAmount] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
 
   const [costRates, setCostRates] = useState<InternalCostRate[]>([])
   const [costScope, setCostScope] = useState<'lawyer' | 'category'>('category')
@@ -153,7 +154,7 @@ export default function LawyersPage() {
     const ngn = Number(rateAmount)
     if (!rateType || !ngn || ngn <= 0) return
 
-    setAddedRates([...addedRates, { type: rateType, ngn }])
+    setAddedRates([...addedRates, { type: rateType, ngn, usd: null }])
     setRateAmount('')
     const next = RATE_TYPES.find((t) => t !== rateType && !addedRates.some((r) => r.type === t))
     setRateType(next || '')
@@ -176,6 +177,27 @@ export default function LawyersPage() {
     setAddedRates([])
     setRateType('A')
     setRateAmount('')
+    setEditingId(null)
+  }
+
+  const handleEdit = (lawyer: Lawyer) => {
+    setEditingId(lawyer.id)
+    setUserId(lawyer.user_id)
+    setFullName(lawyer.full_name)
+    setNickname(lawyer.nickname)
+    setInitials(lawyer.initials)
+    setCategoryId(lawyer.category_id || '')
+    setStatus(lawyer.status)
+    // The stored amount is kept as it is unless the rate is changed here, so
+    // saving never shifts a rate just because the exchange rate has moved.
+    const rates = (lawyer.lawyer_rates || [])
+      .map((r) => ({ type: r.rate_type, ngn: r.amount * exchangeRate, usd: r.amount }))
+      .sort((a, b) => a.type.localeCompare(b.type))
+    setAddedRates(rates)
+    setRateType(RATE_TYPES.find((t) => !rates.some((r) => r.type === t)) || '')
+    setRateAmount('')
+    setError('')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -185,14 +207,14 @@ export default function LawyersPage() {
 
     const rates = addedRates.map((r) => ({
       rate_type: r.type,
-      amount: ngnToUsd(r.ngn),
+      amount: r.usd ?? ngnToUsd(r.ngn),
     }))
 
     const response = await fetch('/api/admin/lawyers', {
-      method: 'POST',
+      method: editingId ? 'PATCH' : 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        user_id: userId,
+        ...(editingId ? { id: editingId } : { user_id: userId }),
         full_name: fullName,
         nickname: nickname.toUpperCase(),
         initials: initials.toUpperCase(),
@@ -205,7 +227,7 @@ export default function LawyersPage() {
     const result = await response.json()
 
     if (!response.ok) {
-      setError(result.error || 'Could not create lawyer')
+      setError(result.error || (editingId ? 'Could not save changes' : 'Could not create lawyer'))
       setSubmitting(false)
       return
     }
@@ -245,7 +267,9 @@ export default function LawyersPage() {
             required
             value={userId}
             onChange={(e) => setUserId(e.target.value)}
-            className="px-3 py-2 border rounded-md text-sm"
+            disabled={!!editingId}
+            title={editingId ? 'The linked user cannot be changed' : undefined}
+            className="px-3 py-2 border rounded-md text-sm disabled:bg-gray-50 disabled:text-gray-500"
           >
             <option value="">FirmTrack user...</option>
             {users.map((u) => (
@@ -387,8 +411,13 @@ export default function LawyersPage() {
           disabled={submitting}
           className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 disabled:opacity-50"
         >
-          {submitting ? 'Adding...' : 'Add lawyer'}
+          {editingId ? (submitting ? 'Saving...' : 'Save changes') : submitting ? 'Adding...' : 'Add lawyer'}
         </button>
+        {editingId && (
+          <button type="button" onClick={resetForm} className="ml-3 text-sm text-gray-600 hover:underline">
+            Cancel
+          </button>
+        )}
         {error && <p className="text-red-600 text-sm">{error}</p>}
       </form>
 
@@ -439,7 +468,10 @@ export default function LawyersPage() {
                         {lawyer.status}
                       </span>
                     </td>
-                    <td className="px-4 py-2">
+                    <td className="px-4 py-2 whitespace-nowrap">
+                      <button onClick={() => handleEdit(lawyer)} className="text-xs text-blue-600 hover:underline mr-3">
+                        Edit
+                      </button>
                       <button
                         onClick={() => handleToggleStatus(lawyer)}
                         className="text-xs text-blue-600 hover:underline"

@@ -112,17 +112,71 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: 'Not authorized' }, { status: 403 })
   }
 
-  const { id, status } = await request.json()
+  // Only what is sent is changed, so the Activate/Deactivate button can send
+  // just { id, status }. The linked FirmTrack user is never changed here.
+  const { id, full_name, nickname, initials, category_id, status, rates } = await request.json()
   if (!id) return NextResponse.json({ error: 'id is required' }, { status: 400 })
 
-  const { data, error } = await supabaseAdmin
-    .from('lawyers')
-    .update({ status })
-    .eq('id', id)
-    .eq('tenant_id', profile.tenant_id)
-    .select()
-    .single()
+  const { data: existing } = await supabaseAdmin
+    .from('lawyers').select('id').eq('id', id).eq('tenant_id', profile.tenant_id).maybeSingle()
+  if (!existing) return NextResponse.json({ error: 'Lawyer not found' }, { status: 404 })
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ lawyer: data })
+  const changes: Record<string, unknown> = {}
+  for (const [field, value] of Object.entries({ full_name, nickname, initials })) {
+    if (value === undefined) continue
+    if (typeof value !== 'string' || !value.trim()) {
+      return NextResponse.json({ error: `${field.replace('_', ' ')} cannot be empty` }, { status: 400 })
+    }
+    changes[field] = field === 'full_name' ? value.trim() : value.trim().toUpperCase()
+  }
+  if (status !== undefined) {
+    if (!['active', 'inactive'].includes(status)) return NextResponse.json({ error: 'Unknown status' }, { status: 400 })
+    changes.status = status
+  }
+  if (category_id !== undefined) {
+    if (category_id) {
+      const { data: category } = await supabaseAdmin
+        .from('lawyer_categories').select('id').eq('id', category_id).eq('tenant_id', profile.tenant_id).maybeSingle()
+      if (!category) return NextResponse.json({ error: 'Category not found' }, { status: 400 })
+    }
+    changes.category_id = category_id || null
+  }
+  if (rates !== undefined && (!Array.isArray(rates) || rates.some((r) => !['A', 'B', 'C', 'D', 'E'].includes(r.rate_type) || !(Number(r.amount) > 0)))) {
+    return NextResponse.json({ error: 'Rates must be A to E with an amount above zero' }, { status: 400 })
+  }
+
+  let lawyer = null
+  if (Object.keys(changes).length > 0) {
+    const { data, error } = await supabaseAdmin
+      .from('lawyers')
+      .update({ ...changes, updated_at: new Date().toISOString() })
+      .eq('id', id)
+      .eq('tenant_id', profile.tenant_id)
+      .select()
+      .single()
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    lawyer = data
+  }
+
+  // The rates sent are the full set. Each type is looked up by type alone
+  // elsewhere, so a changed rate is updated in place, not added as a new row.
+  if (rates !== undefined) {
+    const { data: current } = await supabaseAdmin
+      .from('lawyer_rates').select('id, rate_type').eq('lawyer_id', id).eq('tenant_id', profile.tenant_id)
+    const wanted = new Set(rates.map((r: { rate_type: string }) => r.rate_type))
+    const dropped = (current || []).filter((r) => !wanted.has(r.rate_type)).map((r) => r.id)
+    if (dropped.length) await supabaseAdmin.from('lawyer_rates').delete().in('id', dropped)
+    for (const r of rates) {
+      const have = (current || []).filter((c) => c.rate_type === r.rate_type)
+      const { error } = have.length
+        ? await supabaseAdmin.from('lawyer_rates').update({ amount: r.amount }).in('id', have.map((c) => c.id))
+        : await supabaseAdmin.from('lawyer_rates').insert({
+            tenant_id: profile.tenant_id, lawyer_id: id, rate_type: r.rate_type, amount: r.amount,
+            effective_from: new Date().toISOString().split('T')[0],
+          })
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    }
+  }
+
+  return NextResponse.json({ lawyer })
 }
