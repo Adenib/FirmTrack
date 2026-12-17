@@ -1,6 +1,6 @@
 import { createHash } from 'crypto'
 import { supabaseAdmin } from './context'
-import { prepareUpload, readUpload } from './upload'
+import { prepareUpload, readUpload } from '@/lib/storage/direct-upload'
 import { DOCUMENTS_BUCKET } from '@/lib/doctrack/constants'
 
 const FILE_TYPES = [

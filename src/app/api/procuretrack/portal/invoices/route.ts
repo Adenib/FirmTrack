@@ -3,6 +3,7 @@ import { createClient as createServerClient } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
 import { getVendorPortalProfile } from '@/lib/procuretrack/portal-auth'
 import { DOCUMENTS_BUCKET, MAX_DOCUMENT_SIZE, ALLOWED_DOCUMENT_TYPES } from '@/lib/doctrack/constants'
+import { discardUpload, isJsonRequest, pendingPrefix, prepareUpload, readUpload } from '@/lib/storage/direct-upload'
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -22,12 +23,18 @@ export async function POST(request: Request) {
   const portalProfile = await getVendorPortalProfile(supabase)
   if (!portalProfile) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 })
 
-  const formData = await request.formData()
-  const poId = formData.get('po_id')
-  const invoiceNumber = formData.get('invoice_number')
-  const invoiceDate = formData.get('invoice_date')
-  const totalAmount = formData.get('total_amount')
-  const file = formData.get('file')
+  // The attachment is either in the request or sent to storage first
+  // ({ step: 'start' } then { step: 'finish', path }), which is how a large
+  // file gets past the host's request size cap.
+  const direct = isJsonRequest(request)
+  const body = direct ? await request.json().catch(() => ({})) : null
+  const formData = direct ? null : await request.formData()
+  const field = (name: string) => (body ? body[name] : formData!.get(name))
+  const poId = field('po_id')
+  const invoiceNumber = field('invoice_number')
+  const invoiceDate = field('invoice_date')
+  const totalAmount = field('total_amount')
+  const file = formData?.get('file')
 
   if (typeof poId !== 'string' || typeof invoiceNumber !== 'string' || typeof invoiceDate !== 'string' || !totalAmount) {
     return NextResponse.json({ error: 'po_id, invoice_number, invoice_date, and total_amount are required' }, { status: 400 })
@@ -47,7 +54,23 @@ export async function POST(request: Request) {
   if (!po) return NextResponse.json({ error: 'Purchase order not found' }, { status: 404 })
 
   let attachmentPath: string | null = null
-  if (file instanceof File) {
+  if (direct) {
+    const prefix = pendingPrefix(portalProfile.tenantId, portalProfile.vendorId)
+    const allowed = Object.keys(ALLOWED_DOCUMENT_TYPES)
+    if (body.step === 'start') {
+      const started = await prepareUpload(prefix, allowed, body)
+      return started.upload ? NextResponse.json(started.upload) : NextResponse.json({ error: started.error }, { status: started.status })
+    }
+    if (body.path) {
+      const uploaded = await readUpload(prefix, allowed, body.path)
+      if (!uploaded.bytes) return NextResponse.json({ error: uploaded.error }, { status: uploaded.status })
+      const name = (typeof body.filename === 'string' && body.filename.trim().slice(0, 200)) || 'invoice'
+      attachmentPath = `${portalProfile.tenantId}/procuretrack-invoices/${poId}/${Date.now()}-${name}`
+      const { error: uploadError } = await supabaseAdmin.storage.from(DOCUMENTS_BUCKET).upload(attachmentPath, uploaded.bytes, { contentType: uploaded.type })
+      await discardUpload(uploaded.path)
+      if (uploadError) return NextResponse.json({ error: uploadError.message }, { status: 500 })
+    }
+  } else if (file instanceof File) {
     if (!ALLOWED_DOCUMENT_TYPES[file.type]) return NextResponse.json({ error: 'Unsupported file type' }, { status: 400 })
     if (file.size > MAX_DOCUMENT_SIZE) return NextResponse.json({ error: 'File must be 25MB or smaller' }, { status: 400 })
 

@@ -1,6 +1,6 @@
 import { beforeAll, afterAll, describe, it, expect } from 'vitest'
 import { createTestTenant, destroyTestTenant, supabaseAdmin, type TestTenant } from '../helpers/test-client'
-import { uploadFile } from '../../src/lib/notarytrack/upload-file'
+import { uploadFile } from '../../src/lib/storage/upload-file'
 
 const APP_URL = 'http://localhost:3000'
 const unique = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`

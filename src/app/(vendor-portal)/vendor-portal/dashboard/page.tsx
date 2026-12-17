@@ -1,6 +1,7 @@
 // @ts-nocheck
 'use client'
 
+import { uploadFile } from '@/lib/storage/upload-file'
 import { useEffect, useState } from 'react'
 
 export default function VendorPortalDashboardPage() {
@@ -52,15 +53,20 @@ export default function VendorPortalDashboardPage() {
     e.preventDefault()
     setSubmitting(true)
     setError('')
-    const form = new FormData()
-    form.append('po_id', invoiceForm.poId || '')
-    form.append('invoice_number', invoiceForm.invoiceNumber || '')
-    form.append('invoice_date', invoiceForm.invoiceDate || '')
-    form.append('total_amount', invoiceForm.totalAmount || '')
-    if (invoiceForm.file) form.append('file', invoiceForm.file)
-
-    const res = await fetch('/api/procuretrack/portal/invoices', { method: 'POST', body: form })
-    const body = await res.json()
+    const fields = {
+      po_id: invoiceForm.poId || '',
+      invoice_number: invoiceForm.invoiceNumber || '',
+      invoice_date: invoiceForm.invoiceDate || '',
+      total_amount: invoiceForm.totalAmount || '',
+    }
+    // With an attachment it goes straight to storage first, so a large file
+    // is not stopped by the host's request size cap.
+    const res = invoiceForm.file
+      ? await uploadFile('/api/procuretrack/portal/invoices', invoiceForm.file, fields)
+      : await fetch('/api/procuretrack/portal/invoices', {
+          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(fields),
+        })
+    const body = await res.json().catch(() => ({ error: 'That did not work. Try again' }))
     if (!res.ok) setError(body.error)
     else { setInvoiceForm({}); await load() }
     setSubmitting(false)

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getStaffContext, logStaffEvent, supabaseAdmin } from '@/lib/notarytrack/context'
-import { prepareUpload, readUpload } from '@/lib/notarytrack/upload'
+import { prepareUpload, readUpload } from '@/lib/storage/direct-upload'
 import { DOCUMENTS_BUCKET } from '@/lib/doctrack/constants'
 
 const EVIDENCE_TYPES = ['application/pdf', 'image/jpeg', 'image/png']

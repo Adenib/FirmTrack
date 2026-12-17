@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { hasActiveModule } from '@/lib/require-module'
 import { PROCURETRACK_APPROVER_ROLES } from '@/lib/procuretrack/roles'
 import { DOCUMENTS_BUCKET, MAX_DOCUMENT_SIZE, ALLOWED_DOCUMENT_TYPES } from '@/lib/doctrack/constants'
+import { cleanFilename, discardUpload, isJsonRequest, pendingPrefix, prepareUpload, readUpload } from '@/lib/storage/direct-upload'
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -69,27 +70,56 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     .single()
   if (!vendor) return NextResponse.json({ error: 'Vendor not found' }, { status: 404 })
 
-  const formData = await request.formData()
-  const documentType = formData.get('document_type')
-  const file = formData.get('file')
+  // The file is either in the request or sent to storage first
+  // ({ step: 'start' } then { step: 'finish', path }), which is how large
+  // files get past the host's request size cap.
+  const direct = isJsonRequest(request)
+  const body = direct ? await request.json().catch(() => ({})) : null
+  const formData = direct ? null : await request.formData()
+  const documentType = body ? body.document_type : formData!.get('document_type')
+  const file = formData?.get('file')
   if (typeof documentType !== 'string' || !DOCUMENT_TYPES.includes(documentType)) {
     return NextResponse.json({ error: `document_type must be one of: ${DOCUMENT_TYPES.join(', ')}` }, { status: 400 })
   }
-  if (!(file instanceof File)) {
+  if (!direct && !(file instanceof File)) {
     return NextResponse.json({ error: 'file is required' }, { status: 400 })
   }
-  if (!ALLOWED_DOCUMENT_TYPES[file.type]) {
-    return NextResponse.json({ error: 'Unsupported file type' }, { status: 400 })
-  }
-  if (file.size > MAX_DOCUMENT_SIZE) {
-    return NextResponse.json({ error: 'File must be 25MB or smaller' }, { status: 400 })
-  }
 
-  const path = `${profile.tenant_id}/vendors/${vendorId}/${Date.now()}-${file.name}`
-  const { error: uploadError } = await supabaseAdmin.storage
-    .from(DOCUMENTS_BUCKET)
-    .upload(path, file, { contentType: file.type })
-  if (uploadError) return NextResponse.json({ error: uploadError.message }, { status: 500 })
+  const path = `${profile.tenant_id}/vendors/${vendorId}/${Date.now()}-${direct ? 'document' : (file as File).name}`
+  let filename: string
+  let mimeType: string
+  let sizeBytes: number
+  let pendingPath: string | null = null
+  if (direct) {
+    const prefix = pendingPrefix(profile.tenant_id, user.id)
+    const allowed = Object.keys(ALLOWED_DOCUMENT_TYPES)
+    if (body.step === 'start') {
+      const started = await prepareUpload(prefix, allowed, body)
+      return started.upload ? NextResponse.json(started.upload) : NextResponse.json({ error: started.error }, { status: started.status })
+    }
+    const uploaded = await readUpload(prefix, allowed, body.path)
+    if (!uploaded.bytes) return NextResponse.json({ error: uploaded.error }, { status: uploaded.status })
+    pendingPath = uploaded.path
+    filename = cleanFilename(body.filename)
+    mimeType = uploaded.type
+    sizeBytes = uploaded.bytes.length
+    const { error: uploadError } = await supabaseAdmin.storage.from(DOCUMENTS_BUCKET).upload(path, uploaded.bytes, { contentType: mimeType })
+    await discardUpload(pendingPath)
+    if (uploadError) return NextResponse.json({ error: uploadError.message }, { status: 500 })
+  } else {
+    const upload = file as File
+    if (!ALLOWED_DOCUMENT_TYPES[upload.type]) {
+      return NextResponse.json({ error: 'Unsupported file type' }, { status: 400 })
+    }
+    if (upload.size > MAX_DOCUMENT_SIZE) {
+      return NextResponse.json({ error: 'File must be 25MB or smaller' }, { status: 400 })
+    }
+    filename = upload.name
+    mimeType = upload.type
+    sizeBytes = upload.size
+    const { error: uploadError } = await supabaseAdmin.storage.from(DOCUMENTS_BUCKET).upload(path, upload, { contentType: mimeType })
+    if (uploadError) return NextResponse.json({ error: uploadError.message }, { status: 500 })
+  }
 
   const { data: document, error } = await supabaseAdmin
     .from('vendor_documents')
@@ -98,9 +128,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       vendor_id: vendorId,
       document_type: documentType,
       storage_path: path,
-      filename: file.name,
-      mime_type: file.type,
-      size_bytes: file.size,
+      filename,
+      mime_type: mimeType,
+      size_bytes: sizeBytes,
       uploaded_by: user.id,
     })
     .select()

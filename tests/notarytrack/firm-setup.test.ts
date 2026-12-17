@@ -1,7 +1,7 @@
 import { beforeAll, afterAll, describe, it, expect } from 'vitest'
 import { createClient } from '@supabase/supabase-js'
 import { createTestTenant, createTestUser, destroyTestTenant, supabaseAdmin, type TestTenant } from '../helpers/test-client'
-import { uploadFile } from '../../src/lib/notarytrack/upload-file'
+import { uploadFile } from '../../src/lib/storage/upload-file'
 import { notaryTransitionError } from '@/lib/notarytrack/notary-status'
 
 const subscribe = (tenantId: string) =>

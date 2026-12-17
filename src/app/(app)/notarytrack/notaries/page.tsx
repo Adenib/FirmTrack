@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { uploadFile } from '@/lib/notarytrack/upload-file'
+import { uploadFile } from '@/lib/storage/upload-file'
 import { NOTARY_TRANSITIONS, type NotaryStatus } from '@/lib/notarytrack/notary-status'
 
 type Notary = {

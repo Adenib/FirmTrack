@@ -1,7 +1,7 @@
 import { beforeAll, afterAll, describe, it, expect } from 'vitest'
 import { createHash } from 'crypto'
 import { createTestTenant, createTestUser, destroyTestTenant, supabaseAdmin, type TestTenant } from '../helpers/test-client'
-import { uploadFile } from '../../src/lib/notarytrack/upload-file'
+import { uploadFile } from '../../src/lib/storage/upload-file'
 import { identityPassed, moveError, type LifecycleFacts } from '@/lib/notarytrack/lifecycle'
 
 const facts: LifecycleFacts = {

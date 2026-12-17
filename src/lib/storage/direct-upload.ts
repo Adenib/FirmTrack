@@ -1,10 +1,27 @@
 import { randomUUID } from 'crypto'
-import { supabaseAdmin } from './context'
+import { createClient } from '@supabase/supabase-js'
 import { DOCUMENTS_BUCKET, MAX_DOCUMENT_SIZE, ALLOWED_DOCUMENT_TYPES } from '@/lib/doctrack/constants'
+
+const supabaseAdmin = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.SUPABASE_SERVICE_ROLE_KEY!
+)
 
 // Files go from the browser straight to storage, because the host caps the size
 // of a request to the app. The app hands out a one-off upload address, then
 // checks what actually arrived before recording it.
+
+// Where a file waits between being sent and being recorded. Tied to the tenant
+// and to whoever is uploading, so nobody can record another person's upload.
+export const pendingPrefix = (tenantId: string, ownerId: string) => `${tenantId}/pending-uploads/${ownerId}/`
+
+export const isJsonRequest = (request: Request) => (request.headers.get('content-type') || '').includes('application/json')
+
+export const cleanFilename = (name: unknown) => (typeof name === 'string' && name.trim().slice(0, 200)) || 'document'
+
+export async function discardUpload(path: string) {
+  await supabaseAdmin.storage.from(DOCUMENTS_BUCKET).remove([path])
+}
 
 export async function prepareUpload(prefix: string, allowed: string[], file: { type: unknown; size: unknown }) {
   if (typeof file.type !== 'string' || !allowed.includes(file.type)) {

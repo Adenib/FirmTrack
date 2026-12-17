@@ -1,5 +1,6 @@
 'use client'
 
+import { uploadFile as sendFile } from '@/lib/storage/upload-file'
 import { useEffect, useState, useCallback } from 'react'
 import Link from 'next/link'
 import MatterSearchInput, { type MatterResult } from '@/components/timetrack/matter-search-input'
@@ -125,14 +126,12 @@ export default function DocTrackPage() {
     setUploading(true)
     setError('')
 
-    const formData = new FormData()
-    formData.append('title', uploadTitle)
-    formData.append('file', uploadFile)
-    if (uploadCategory) formData.append('category', uploadCategory)
-    if (uploadMatter) formData.append('matter_id', uploadMatter.id)
+    const fields: Record<string, string> = { title: uploadTitle }
+    if (uploadCategory) fields.category = uploadCategory
+    if (uploadMatter) fields.matter_id = uploadMatter.id
 
-    const res = await fetch('/api/doctrack/documents', { method: 'POST', body: formData })
-    const result = await res.json()
+    const res = await sendFile('/api/doctrack/documents', uploadFile, fields)
+    const result = await res.json().catch(() => ({}))
     if (!res.ok) {
       setError(result.error || 'Could not upload document')
       setUploading(false)
@@ -176,11 +175,8 @@ export default function DocTrackPage() {
 
   const handleNewVersion = async (documentId: string, file: File) => {
     setError('')
-    const formData = new FormData()
-    formData.append('document_id', documentId)
-    formData.append('file', file)
-    const res = await fetch('/api/doctrack/documents/versions', { method: 'POST', body: formData })
-    const result = await res.json()
+    const res = await sendFile('/api/doctrack/documents/versions', file, { document_id: documentId })
+    const result = await res.json().catch(() => ({}))
     if (!res.ok) {
       setError(result.error || 'Could not upload new version')
       return

@@ -3,6 +3,7 @@ import { createClient as createServerClient } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
 import { canAccessMatterDocument } from '@/lib/doctrack/permissions'
 import { DOCUMENTS_BUCKET, MAX_DOCUMENT_SIZE, ALLOWED_DOCUMENT_TYPES } from '@/lib/doctrack/constants'
+import { cleanFilename, discardUpload, isJsonRequest, pendingPrefix, prepareUpload, readUpload } from '@/lib/storage/direct-upload'
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -21,10 +22,14 @@ export async function POST(request: Request) {
   const { data: profile } = await supabase.from('users').select('id, tenant_id, role').eq('id', user.id).single()
   if (!profile) return NextResponse.json({ error: 'No profile' }, { status: 403 })
 
-  const formData = await request.formData()
-  const documentId = formData.get('document_id')
-  const file = formData.get('file')
-  if (typeof documentId !== 'string' || !(file instanceof File)) {
+  // See the document route: the file is either in the request or sent to
+  // storage first ({ step: 'start' } then { step: 'finish', path }).
+  const direct = isJsonRequest(request)
+  const body = direct ? await request.json().catch(() => ({})) : null
+  const formData = direct ? null : await request.formData()
+  const documentId = body ? body.document_id : formData!.get('document_id')
+  const file = formData?.get('file')
+  if (typeof documentId !== 'string' || (!direct && !(file instanceof File))) {
     return NextResponse.json({ error: 'document_id and file are required' }, { status: 400 })
   }
 
@@ -40,12 +45,47 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Not authorized to update this document' }, { status: 403 })
   }
 
-  if (!ALLOWED_DOCUMENT_TYPES[file.type]) {
-    return NextResponse.json({ error: 'Unsupported file type' }, { status: 400 })
+  let content: Buffer | File
+  let filename: string
+  let mimeType: string
+  let sizeBytes: number
+  let pendingPath: string | null = null
+  if (direct) {
+    const prefix = pendingPrefix(profile.tenant_id, user.id)
+    const allowed = Object.keys(ALLOWED_DOCUMENT_TYPES)
+    if (body.step === 'start') {
+      const started = await prepareUpload(prefix, allowed, body)
+      return started.upload ? NextResponse.json(started.upload) : NextResponse.json({ error: started.error }, { status: started.status })
+    }
+    const uploaded = await readUpload(prefix, allowed, body.path)
+    if (!uploaded.bytes) return NextResponse.json({ error: uploaded.error }, { status: uploaded.status })
+    pendingPath = uploaded.path
+    content = uploaded.bytes
+    filename = cleanFilename(body.filename)
+    mimeType = uploaded.type
+    sizeBytes = uploaded.bytes.length
+  } else {
+    const upload = file as File
+    if (!ALLOWED_DOCUMENT_TYPES[upload.type]) {
+      return NextResponse.json({ error: 'Unsupported file type' }, { status: 400 })
+    }
+    if (upload.size > MAX_DOCUMENT_SIZE) {
+      return NextResponse.json({ error: 'File must be 25MB or smaller' }, { status: 400 })
+    }
+    content = upload
+    filename = upload.name
+    mimeType = upload.type
+    sizeBytes = upload.size
   }
-  if (file.size > MAX_DOCUMENT_SIZE) {
-    return NextResponse.json({ error: 'File must be 25MB or smaller' }, { status: 400 })
+  const tenantId = profile.tenant_id
+  const userId = user.id
+  try {
+    return await storeVersion()
+  } finally {
+    if (pendingPath) await discardUpload(pendingPath)
   }
+
+  async function storeVersion() {
 
   const { data: lastVersion } = await supabaseAdmin
     .from('document_versions')
@@ -56,10 +96,10 @@ export async function POST(request: Request) {
     .single()
   const nextVersion = (lastVersion?.version_number || 0) + 1
 
-  const path = `${profile.tenant_id}/${documentId}/${nextVersion}-${file.name}`
+  const path = `${tenantId}/${documentId}/${nextVersion}-${filename}`
   const { error: uploadError } = await supabaseAdmin.storage
     .from(DOCUMENTS_BUCKET)
-    .upload(path, file, { contentType: file.type })
+    .upload(path, content, { contentType: mimeType })
   if (uploadError) return NextResponse.json({ error: uploadError.message }, { status: 500 })
 
   const { data: version, error } = await supabaseAdmin
@@ -68,10 +108,10 @@ export async function POST(request: Request) {
       document_id: documentId,
       version_number: nextVersion,
       storage_path: path,
-      filename: file.name,
-      mime_type: file.type,
-      size_bytes: file.size,
-      uploaded_by: user.id,
+      filename,
+      mime_type: mimeType,
+      size_bytes: sizeBytes,
+      uploaded_by: userId,
     })
     .select()
     .single()
@@ -79,12 +119,13 @@ export async function POST(request: Request) {
 
   await supabaseAdmin.from('documents').update({ updated_at: new Date().toISOString() }).eq('id', documentId)
   await supabaseAdmin.from('document_events').insert({
-    tenant_id: profile.tenant_id,
+    tenant_id: tenantId,
     document_id: documentId,
-    user_id: user.id,
+    user_id: userId,
     event_type: 'version_uploaded',
-    metadata: { version_number: nextVersion, filename: file.name },
+    metadata: { version_number: nextVersion, filename },
   })
 
   return NextResponse.json({ version })
+  }
 }

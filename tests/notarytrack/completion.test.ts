@@ -3,7 +3,7 @@ import { createServerClient } from '@supabase/ssr'
 import { createHash } from 'crypto'
 import * as otpauth from 'otpauth'
 import { createTestTenant, createTestUser, destroyTestTenant, supabaseAdmin, type TestTenant } from '../helpers/test-client'
-import { uploadFile } from '../../src/lib/notarytrack/upload-file'
+import { uploadFile } from '../../src/lib/storage/upload-file'
 import { challengeAndVerifyWithRetry } from '@/lib/mfa-verify'
 
 const APP_URL = 'http://localhost:3000'
