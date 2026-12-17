@@ -80,6 +80,8 @@ export async function proxy(request: NextRequest) {
     path.startsWith('/verify/') ||
     // NotaryTrack clients have their own sign-in, checked by its API.
     path.startsWith('/notary-portal/') ||
+    // The firm's public list of Notaries, when it has chosen to publish one.
+    path.startsWith('/notary-directory/') ||
     path.startsWith('/auth/signout')
 
   if ((!user || sessionRevoked) && !exemptFromAuthRedirect) {

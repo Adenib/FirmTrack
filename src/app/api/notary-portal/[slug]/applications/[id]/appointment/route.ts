@@ -1,6 +1,7 @@
 import { after, NextResponse } from 'next/server'
 import { notify } from '@/lib/notarytrack/notify'
 import { supabaseAdmin } from '@/lib/notarytrack/context'
+import { notaryUnavailableReason } from '@/lib/notarytrack/availability-load'
 import { loadOwnApplication, logClientEvent, requireClient } from '@/lib/notarytrack/portal'
 
 type Params = { params: Promise<{ slug: string; id: string }> }
@@ -16,6 +17,11 @@ export async function POST(request: Request, { params }: Params) {
   if (loaded.facts.status !== 'paid') return bad('You can ask for a time once the fee is paid')
   const when = Date.parse((await request.json()).requested_at)
   if (Number.isNaN(when) || when < Date.now()) return bad('Choose a time in the future')
+
+  if (loaded.application.notary_id) {
+    const away = await notaryUnavailableReason(session.firm.id, loaded.application.notary_id, new Date(when))
+    if (away) return bad(`${away}. Choose another time`)
+  }
 
   const { error: replaceError } = await supabaseAdmin
     .from('notarytrack_appointments')

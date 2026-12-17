@@ -14,6 +14,8 @@ function readDetails(body: Record<string, unknown>): { fields: Record<string, un
     if (!value) return { error: 'registration_number is required' }
     fields.registration_number = value
   }
+  if (body.listed_publicly !== undefined) fields.listed_publicly = body.listed_publicly === true
+  if (body.public_bio !== undefined) fields.public_bio = String(body.public_bio ?? '').trim().slice(0, 500) || null
   if (body.state !== undefined) fields.state = String(body.state ?? '').trim() || null
   for (const key of ['appointment_date', 'expires_on'] as const) {
     if (body[key] === undefined) continue
@@ -45,6 +47,7 @@ export async function GET() {
     // Only managers need the staff list, to add someone as a Notary.
     staff: context.canManage ? staff.data.filter((u) => u.is_active !== false) : [],
     canManage: context.canManage,
+    userId: context.userId,
   })
 }
 

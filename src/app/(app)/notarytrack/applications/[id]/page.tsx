@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { STATUS_LABELS } from '@/lib/notarytrack/lifecycle'
 import { uploadFile } from '@/lib/storage/upload-file'
 import AppointmentSection from './appointment-section'
+import CaseSection from './case-section'
 import CompletionSection from './completion-section'
 import PaymentSection from './payment-section'
 import { button, card, input, json, type Detail } from './shared'
@@ -114,6 +115,8 @@ export default function ApplicationPage() {
         </>
       )}
 
+      <CaseSection applicationId={id} />
+
       <section className={card}>
         <h2 className="font-semibold text-gray-900 mb-2">Documents</h2>
         {a.service.required_documents.length > 0 && <p className="text-xs text-gray-500 mb-2">Required: {a.service.required_documents.join(', ')}</p>}
@@ -124,7 +127,7 @@ export default function ApplicationPage() {
                 {d.filename}{d.version > 1 ? ` (v${d.version})` : ''}
                 <span className="text-xs text-gray-500"> · {KIND_LABELS[d.kind]} · SHA-256 {d.sha256.slice(0, 12)}</span>
               </span>
-              {d.can_view ? <button onClick={() => download(d.id)} className="text-blue-600 shrink-0">Download</button> : <span className="text-xs text-gray-400">Restricted</span>}
+              {d.can_view ? <button onClick={() => download(d.id)} className="text-blue-600 shrink-0">Download</button> : <span className="text-xs text-gray-400">{d.purged_at ? 'Removed' : 'Restricted'}</span>}
             </li>
           ))}
           {data.documents.length === 0 && <li className="text-sm text-gray-500">None yet.</li>}

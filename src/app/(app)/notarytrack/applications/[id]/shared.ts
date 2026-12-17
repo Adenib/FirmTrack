@@ -21,7 +21,7 @@ export type Detail = {
     client: { full_name: string; email: string; phone: string | null; company_name: string | null }
     service: { name: string; category: string; required_documents: string[]; witnesses_required: number }
   }
-  documents: { id: string; kind: string; version: number; filename: string; sha256: string; can_view: boolean }[]
+  documents: { id: string; kind: string; version: number; filename: string; sha256: string; can_view: boolean; purged_at: string | null }[]
   signatories: { id: string; full_name: string; role: string }[]
   checks: { id: string; signatory_id: string | null; id_type: string; id_number_last4: string | null; outcome: string; checked_at: string; checked_by_name: string | null }[]
   notaries: { id: string; name: string; usable: boolean }[]

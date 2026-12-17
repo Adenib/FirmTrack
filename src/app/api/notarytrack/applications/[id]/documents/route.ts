@@ -20,6 +20,8 @@ export async function GET(request: Request, { params }: Params) {
     return NextResponse.json({ error: 'Only an owner, admin or the assigned Notary can open ID documents' }, { status: 403 })
   }
 
+  if (document.purged_at) return NextResponse.json({ error: 'This file was removed under the firm\'s retention rules' }, { status: 410 })
+
   const { data, error } = await supabaseAdmin.storage
     .from(DOCUMENTS_BUCKET)
     .createSignedUrl(document.storage_path, 60, { download: document.filename })

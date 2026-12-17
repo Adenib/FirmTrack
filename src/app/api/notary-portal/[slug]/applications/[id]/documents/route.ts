@@ -18,6 +18,7 @@ export async function GET(request: Request, { params }: Params) {
   const document = loaded?.documents.find((d) => d.id === wanted
     && (d.uploaded_by_client || (loaded.application.status === 'completed' && d.id === loaded.finalDocument?.id)))
   if (!loaded || !document) return bad('Document not found', 404)
+  if (document.purged_at) return bad('This file has been removed by the firm', 410)
 
   const { data, error } = await supabaseAdmin.storage
     .from(DOCUMENTS_BUCKET)

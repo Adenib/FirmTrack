@@ -4,7 +4,7 @@ export type NotifyEvent =
   | 'submitted' | 'notary_assigned' | 'approved' | 'correction_required' | 'rejected' | 'cancelled'
   | 'payment_recorded' | 'payment_reversed' | 'fee_waived' | 'appointment_requested' | 'appointment_booked'
   | 'appointment_cancelled' | 'appointment_missed' | 'appointment_reminder' | 'act_recorded' | 'completed'
-  | 'certificate_withdrawn'
+  | 'certificate_withdrawn' | 'complaint_lodged'
 
 export type Audience = 'client' | 'notary' | 'managers'
 
@@ -52,5 +52,6 @@ export function messagesFor(event: NotifyEvent, f: MessageFacts): { to: Audience
       to('notary', 'Application completed', `${about} is complete and its certificate has been issued.`),
     ]
     case 'certificate_withdrawn': return [to('client', 'Certificate withdrawn', `The certificate for ${about} has been withdrawn. Do not rely on it. Contact the firm.`)]
+    case 'complaint_lodged': return [to('managers', 'Complaint lodged', `The client for ${about} has lodged a complaint. Open Cases in NotaryTrack to review it.`)]
   }
 }

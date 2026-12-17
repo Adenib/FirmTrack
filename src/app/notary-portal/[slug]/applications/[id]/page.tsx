@@ -23,6 +23,8 @@ export default function PortalApplication() {
   const [busy, setBusy] = useState(false)
   const [kind, setKind] = useState('original')
   const [when, setWhen] = useState('')
+  const [complaint, setComplaint] = useState<string | null>(null)
+  const [complaintDone, setComplaintDone] = useState('')
 
   const load = useCallback(async () => {
     const res = await fetch(api)
@@ -161,6 +163,30 @@ export default function PortalApplication() {
           <a href={data.certificate.verify_url} className="text-sm text-blue-600">Verification page, to share with whoever needs to check it</a>
         </section>
       )}
+
+      <section className={card}>
+        <h2 className="font-semibold text-gray-900 mb-1">Something wrong?</h2>
+        {complaintDone ? <p className="text-sm text-green-700">{complaintDone}</p> : complaint === null ? (
+          <button onClick={() => setComplaint('')} className="text-sm text-blue-600">Make a complaint about this application</button>
+        ) : (
+          <form
+            className="space-y-2"
+            onSubmit={async (e) => {
+              e.preventDefault()
+              setBusy(true)
+              setError('')
+              const res = await fetch(`${api}/complaints`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ description: complaint }) })
+              const body = await res.json().catch(() => ({ error: 'That did not work. Try again' }))
+              if (res.ok) setComplaintDone(`Thank you. The firm has your complaint (reference ${body.reference}) and will respond.`)
+              else setError(body.error)
+              setBusy(false)
+            }}
+          >
+            <textarea required rows={3} className={input} placeholder="Tell us what went wrong" value={complaint} onChange={(e) => setComplaint(e.target.value)} />
+            <button disabled={busy} className={button}>Send complaint</button>
+          </form>
+        )}
+      </section>
     </main>
   )
 }

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { uploadFile } from '@/lib/storage/upload-file'
+import AvailabilityPanel from './availability-panel'
 import { NOTARY_TRANSITIONS, type NotaryStatus } from '@/lib/notarytrack/notary-status'
 
 type Notary = {
@@ -14,6 +15,8 @@ type Notary = {
   expires_on: string | null
   status: NotaryStatus
   has_evidence: boolean
+  listed_publicly: boolean
+  public_bio: string | null
 }
 type Staff = { id: string; full_name: string | null; email: string }
 
@@ -21,13 +24,15 @@ const ACTION: Record<NotaryStatus, string> = {
   pending: 'Reset', verified: 'Mark verified', active: 'Activate',
   suspended: 'Suspend', expired: 'Mark expired', revoked: 'Revoke',
 }
-const EMPTY = { user_id: '', registration_number: '', state: '', appointment_date: '', expires_on: '' }
+const EMPTY = { user_id: '', registration_number: '', state: '', appointment_date: '', expires_on: '', listed_publicly: false, public_bio: '' }
 const input = 'w-full border border-gray-300 rounded-md px-3 py-2 text-sm'
 
 export default function NotariesPage() {
   const [notaries, setNotaries] = useState<Notary[]>([])
   const [staff, setStaff] = useState<Staff[]>([])
   const [canManage, setCanManage] = useState(false)
+  const [me, setMe] = useState('')
+  const [openId, setOpenId] = useState<string | null>(null)
   const [form, setForm] = useState(EMPTY)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [error, setError] = useState('')
@@ -42,6 +47,7 @@ export default function NotariesPage() {
       setNotaries(body.notaries)
       setStaff(body.staff)
       setCanManage(body.canManage)
+      setMe(body.userId)
     }
     setLoading(false)
   }, [])
@@ -77,6 +83,7 @@ export default function NotariesPage() {
     setForm({
       user_id: n.user_id, registration_number: n.registration_number, state: n.state || '',
       appointment_date: n.appointment_date || '', expires_on: n.expires_on || '',
+      listed_publicly: n.listed_publicly, public_bio: n.public_bio || '',
     })
   }
 
@@ -129,6 +136,13 @@ export default function NotariesPage() {
           <label className="text-sm text-gray-700">Expiry or review date
             <input type="date" className={input} value={form.expires_on} onChange={(e) => setForm({ ...form, expires_on: e.target.value })} />
           </label>
+          <label className="text-sm text-gray-700 sm:col-span-2">Short public description (optional)
+            <textarea rows={2} maxLength={500} className={input} value={form.public_bio} onChange={(e) => setForm({ ...form, public_bio: e.target.value })} />
+          </label>
+          <label className="text-sm text-gray-700 sm:col-span-2 flex items-center gap-2">
+            <input type="checkbox" checked={form.listed_publicly} onChange={(e) => setForm({ ...form, listed_publicly: e.target.checked })} />
+            List this Notary on the firm&apos;s public directory (once active, and only if the directory is switched on)
+          </label>
           <div className="sm:col-span-2 flex items-center gap-2">
             <button disabled={busy} className="bg-blue-600 text-white px-4 py-2 rounded-md text-sm hover:bg-blue-700 disabled:opacity-50">
               {editingId ? 'Save details' : 'Add Notary'}
@@ -163,6 +177,10 @@ export default function NotariesPage() {
                 </div>
                 <span className="text-xs px-2 py-1 h-fit rounded-full bg-blue-100 text-blue-700 capitalize">{n.status}</span>
               </div>
+              <button onClick={() => setOpenId(openId === n.id ? null : n.id)} className="text-sm text-blue-600 mt-2">
+                {openId === n.id ? 'Hide availability' : 'Availability'}
+              </button>
+              {openId === n.id && <AvailabilityPanel notaryId={n.id} canEdit={canManage || n.user_id === me} />}
               {canManage && (
                 <div className="flex flex-wrap items-center gap-3 mt-3 text-sm">
                   {NOTARY_TRANSITIONS[n.status].map((s) => (

@@ -55,7 +55,7 @@ export async function GET(request: Request, { params }: Params) {
     // Storage paths stay on the server.
     documents: loaded.documents.map(({ storage_path, ...d }) => ({
       ...d,
-      can_view: d.kind !== 'identification' || canSeeIdentification,
+      can_view: !d.purged_at && (d.kind !== 'identification' || canSeeIdentification),
     })),
     signatories: loaded.signatories,
     checks: loaded.checks.map((c) => ({ ...c, checked_by_name: nameOf.get(c.checked_by) || null })),

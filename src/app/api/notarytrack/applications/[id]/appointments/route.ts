@@ -2,6 +2,7 @@ import { after, NextResponse } from 'next/server'
 import { notify } from '@/lib/notarytrack/notify'
 import { getStaffContext, logStaffEvent, supabaseAdmin } from '@/lib/notarytrack/context'
 import { loadApplication, syncStatus } from '@/lib/notarytrack/applications'
+import { notaryUnavailableReason } from '@/lib/notarytrack/availability-load'
 
 // Appointments have no set length, so this much is kept between a Notary's bookings.
 const GAP_MS = 30 * 60_000
@@ -24,6 +25,9 @@ export async function POST(request: Request, { params }: Params) {
   if (Number.isNaN(when)) return bad('Choose a date and time')
   const office = String(body.office || '').trim()
   if (!office) return bad('Say where the appointment is')
+
+  const away = await notaryUnavailableReason(context.tenantId, application.notary_id, new Date(when))
+  if (away) return bad(away, 409)
 
   // The Notary cannot see two clients at once. Matched on who each application
   // is assigned to now, so a reassigned booking still counts.
@@ -64,6 +68,8 @@ export async function POST(request: Request, { params }: Params) {
     })
     .select('id')
     .single()
+  // The database refuses an overlap that slipped past the check above.
+  if (error?.code === '23P01') return bad('The Notary has just been booked within 30 minutes of that time. Choose another time', 409)
   if (error) return bad(error.message, 500)
 
   await logStaffEvent(context, {

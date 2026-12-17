@@ -167,6 +167,10 @@ const MODULES: ModuleEntry[] = [
       { key: 'notarytrack', label: 'Payments', href: '/notarytrack/payments' },
       { key: 'notarytrack', label: 'Notaries', href: '/notarytrack/notaries' },
       { key: 'notarytrack', label: 'Services', href: '/notarytrack/services' },
+      { key: 'notarytrack', label: 'Cases', href: '/notarytrack/cases' },
+      { key: 'notarytrack', label: 'Reports', href: '/notarytrack/reports' },
+      { key: 'notarytrack', label: 'Retention', href: '/notarytrack/retention' },
+      { key: 'notarytrack', label: 'Audit log', href: '/notarytrack/audit' },
     ],
   },
   {
