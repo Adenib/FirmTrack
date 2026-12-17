@@ -1,6 +1,7 @@
 import { beforeAll, afterAll, describe, it, expect } from 'vitest'
 import { createHash } from 'crypto'
 import { createTestTenant, createTestUser, destroyTestTenant, supabaseAdmin, type TestTenant } from '../helpers/test-client'
+import { uploadFile } from '../../src/lib/notarytrack/upload-file'
 import { identityPassed, moveError, type LifecycleFacts } from '@/lib/notarytrack/lifecycle'
 
 const facts: LifecycleFacts = {
@@ -45,12 +46,8 @@ describe('NotaryTrack applications', () => {
   const send = (who: TestTenant, path: string, body: unknown, method = 'POST') =>
     who.fetch(path, { method, body: JSON.stringify(body) })
   const app = (suffix = '') => `/api/notarytrack/applications/${applicationId}${suffix}`
-  const upload = (who: TestTenant, kind: string, name: string) => {
-    const form = new FormData()
-    form.append('kind', kind)
-    form.append('file', new Blob([contents], { type: 'application/pdf' }), name)
-    return who.fetch(app('/documents'), { method: 'POST', body: form })
-  }
+  const upload = (who: TestTenant, kind: string, name: string) =>
+    uploadFile(app('/documents'), new File([contents], name, { type: 'application/pdf' }), { kind }, who.fetch)
 
   beforeAll(async () => {
     tenant = await createTestTenant('NotaryApps')

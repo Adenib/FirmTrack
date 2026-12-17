@@ -3,6 +3,9 @@ import { notify } from '@/lib/notarytrack/notify'
 import { getStaffContext, logStaffEvent, supabaseAdmin } from '@/lib/notarytrack/context'
 import { loadApplication, syncStatus } from '@/lib/notarytrack/applications'
 
+// Appointments have no set length, so this much is kept between a Notary's bookings.
+const GAP_MS = 30 * 60_000
+
 type Params = { params: Promise<{ id: string }> }
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status })
 
@@ -21,6 +24,26 @@ export async function POST(request: Request, { params }: Params) {
   if (Number.isNaN(when)) return bad('Choose a date and time')
   const office = String(body.office || '').trim()
   if (!office) return bad('Say where the appointment is')
+
+  // The Notary cannot see two clients at once. Matched on who each application
+  // is assigned to now, so a reassigned booking still counts.
+  const { data: clashes, error: clashError } = await supabaseAdmin
+    .from('notarytrack_appointments')
+    .select('confirmed_at, application:notarytrack_applications!inner(reference, notary_id)')
+    .eq('tenant_id', context.tenantId)
+    .eq('status', 'confirmed')
+    .eq('application.notary_id', application.notary_id)
+    .neq('application_id', application.id)
+    .gt('confirmed_at', new Date(when - GAP_MS).toISOString())
+    .lt('confirmed_at', new Date(when + GAP_MS).toISOString())
+    .limit(1)
+  if (clashError) return bad(clashError.message, 500)
+  const clash = clashes[0]
+  if (clash) {
+    const at = new Date(clash.confirmed_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Lagos' })
+    const { reference } = clash.application as unknown as { reference: string }
+    return bad(`The Notary is already booked at ${at} (${reference}). Leave at least 30 minutes between appointments`, 409)
+  }
 
   // A new booking replaces the old one.
   const now = new Date().toISOString()

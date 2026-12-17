@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getStaffContext, logStaffEvent, supabaseAdmin } from '@/lib/notarytrack/context'
-import { DOCUMENTS_BUCKET, MAX_DOCUMENT_SIZE, ALLOWED_DOCUMENT_TYPES } from '@/lib/doctrack/constants'
+import { prepareUpload, readUpload } from '@/lib/notarytrack/upload'
+import { DOCUMENTS_BUCKET } from '@/lib/doctrack/constants'
 
 const EVIDENCE_TYPES = ['application/pdf', 'image/jpeg', 'image/png']
 
@@ -31,23 +32,22 @@ export async function POST(request: Request) {
   const { context, response } = await getStaffContext({ manage: true })
   if (response) return response
 
-  const form = await request.formData()
-  const id = form.get('id')
-  const file = form.get('file')
-  if (typeof id !== 'string' || !(file instanceof File)) {
-    return NextResponse.json({ error: 'id and file are required' }, { status: 400 })
-  }
-  if (!EVIDENCE_TYPES.includes(file.type)) return NextResponse.json({ error: 'Upload a PDF, JPG or PNG' }, { status: 400 })
-  if (file.size > MAX_DOCUMENT_SIZE) return NextResponse.json({ error: 'File must be 25MB or smaller' }, { status: 400 })
-
-  const profile = await findProfile(id, context.tenantId)
+  const body = await request.json().catch(() => ({}))
+  if (typeof body.id !== 'string') return NextResponse.json({ error: 'id and file are required' }, { status: 400 })
+  const profile = await findProfile(body.id, context.tenantId)
   if (!profile) return NextResponse.json({ error: 'Notary profile not found' }, { status: 404 })
 
-  // The name is generated, so the uploader's file name never reaches the path.
   // Earlier evidence is kept.
-  const path = `${context.tenantId}/notarytrack/notaries/${profile.id}-${Date.now()}.${ALLOWED_DOCUMENT_TYPES[file.type]}`
-  const { error: uploadError } = await supabaseAdmin.storage.from(DOCUMENTS_BUCKET).upload(path, file, { contentType: file.type })
-  if (uploadError) return NextResponse.json({ error: uploadError.message }, { status: 500 })
+  const prefix = `${context.tenantId}/notarytrack/notaries/${profile.id}-`
+  if (body.step === 'start') {
+    const started = await prepareUpload(prefix, EVIDENCE_TYPES, body)
+    return started.upload
+      ? NextResponse.json(started.upload)
+      : NextResponse.json({ error: started.error }, { status: started.status })
+  }
+  const uploaded = await readUpload(prefix, EVIDENCE_TYPES, body.path)
+  if (!uploaded.path) return NextResponse.json({ error: uploaded.error }, { status: uploaded.status })
+  const { path } = uploaded
 
   // New evidence means the profile has to be verified again.
   const reset = ['verified', 'active'].includes(profile.status)

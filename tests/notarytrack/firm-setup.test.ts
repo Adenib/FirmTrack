@@ -1,6 +1,7 @@
 import { beforeAll, afterAll, describe, it, expect } from 'vitest'
 import { createClient } from '@supabase/supabase-js'
 import { createTestTenant, createTestUser, destroyTestTenant, supabaseAdmin, type TestTenant } from '../helpers/test-client'
+import { uploadFile } from '../../src/lib/notarytrack/upload-file'
 import { notaryTransitionError } from '@/lib/notarytrack/notary-status'
 
 const subscribe = (tenantId: string) =>
@@ -90,10 +91,8 @@ describe('NotaryTrack firm setup', () => {
     const patch = (body: Record<string, unknown>) => post(tenant, '/api/notarytrack/notaries', { id: notaryId, ...body }, 'PATCH')
     expect((await patch({ status: 'verified' })).status).toBe(400)
 
-    const form = new FormData()
-    form.append('id', notaryId)
-    form.append('file', new Blob(['%PDF-1.4'], { type: 'application/pdf' }), 'evidence.pdf')
-    expect((await tenant.fetch('/api/notarytrack/notaries/evidence', { method: 'POST', body: form })).status).toBe(201)
+    const evidence = new File(['%PDF-1.4'], 'evidence.pdf', { type: 'application/pdf' })
+    expect((await uploadFile('/api/notarytrack/notaries/evidence', evidence, { id: notaryId }, tenant.fetch)).status).toBe(201)
 
     expect((await patch({ status: 'verified' })).status).toBe(200)
     expect((await patch({ status: 'active' })).status).toBe(200)

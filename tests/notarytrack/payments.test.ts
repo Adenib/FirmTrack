@@ -132,7 +132,22 @@ describe('NotaryTrack payments and appointments', () => {
     expect(await status()).toBe('paid')
     expect((await detail()).balance).toBe(0)
 
-    await book(tomorrow)
+    expect((await book(tomorrow)).status).toBe(201)
+
+    // The same Notary, another application.
+    const booked = applicationId
+    const { data: third } = await supabaseAdmin.from('notarytrack_applications').insert({
+      tenant_id: tenant.tenantId, reference: 'FTN-2026-0003', client_id: first!.client_id, service_id: first!.service_id,
+      notary_id: first!.notary_id, fee: 0, status: 'paid', fee_waived_reason: 'Pro bono',
+    }).select('id').single()
+    applicationId = third!.id
+    const minutes = (n: number) => new Date(Date.parse(tomorrow) + n * 60_000).toISOString()
+    const clash = await book(minutes(20))
+    expect(clash.status).toBe(409)
+    expect((await clash.json()).error).toContain('FTN-2026-0002')
+    expect((await book(minutes(30))).status).toBe(201)
+    applicationId = booked
+
     expect((await send(tenant, '', { status: 'cancelled', reason: 'Client withdrew' }, 'PATCH')).status).toBe(200)
     expect((await detail()).appointments.map((a: { status: string }) => a.status)).toEqual(['cancelled'])
   })

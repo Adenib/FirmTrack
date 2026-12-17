@@ -7,20 +7,15 @@ import { button, card, input, json, type Detail, type Run } from './shared'
 const ACT_TYPES = ['Affidavit', 'Statutory declaration', 'Attestation', 'Acknowledgement', 'Certified true copy']
 const today = () => new Date().toLocaleDateString('en-CA')
 
-export default function CompletionSection({ id, data, busy, run }: { id: string; data: Detail; busy: boolean; run: Run }) {
+export default function CompletionSection({ id, data, busy, run, uploadFinal }: {
+  id: string; data: Detail; busy: boolean; run: Run; uploadFinal: (file: File | undefined) => void
+}) {
   const { application: a, act, certificate, isAssignedNotary, canManage } = data
   const [form, setForm] = useState({ act_type: '', performed_at: today() })
   const [enr, setEnr] = useState('')
   const url = `/api/notarytrack/applications/${id}/completion`
   const final = data.documents.filter((d) => d.kind === 'final').at(-1)
 
-  const upload = (file: File | undefined) => {
-    if (!file) return
-    const body = new FormData()
-    body.append('kind', 'final')
-    body.append('file', file)
-    run(`/api/notarytrack/applications/${id}/documents`, { method: 'POST', body })
-  }
   const withReason = (question: string, payload: (reason: string) => object) => {
     const reason = window.prompt(question)
     if (reason?.trim()) run(url, json('POST', payload(reason)))
@@ -35,7 +30,7 @@ export default function CompletionSection({ id, data, busy, run }: { id: string;
           <p className="text-sm text-gray-600 mb-2">1. Upload the final notarised copy. This exact file is what people can check later.</p>
           <p className="text-sm text-gray-800 mb-2">{final ? `Current final copy: ${final.filename}` : 'No final copy yet.'}</p>
           <input type="file" aria-label="Upload the final copy" disabled={busy} accept=".pdf,.jpg,.jpeg,.png" className="text-sm mb-3"
-            onChange={(e) => { upload(e.target.files?.[0]); e.target.value = '' }} />
+            onChange={(e) => { uploadFinal(e.target.files?.[0]); e.target.value = '' }} />
           <p className="text-sm text-gray-600 mb-2">2. The assigned Notary records the act.</p>
           {!isAssignedNotary ? (
             <p className="text-xs text-gray-500">Waiting for the assigned Notary.</p>

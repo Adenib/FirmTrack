@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
 import { STATUS_LABELS } from '@/lib/notarytrack/lifecycle'
+import { uploadFile } from '@/lib/notarytrack/upload-file'
 import AppointmentSection from './appointment-section'
 import CompletionSection from './completion-section'
 import PaymentSection from './payment-section'
@@ -31,27 +32,23 @@ export default function ApplicationPage() {
 
   useEffect(() => { load() }, [load])
 
-  const run = async (url: string, init: RequestInit) => {
+  const settle = async (send: () => Promise<Response>) => {
     setBusy(true)
     setError('')
-    const res = await fetch(url, init)
-    if (!res.ok) setError((await res.json()).error)
+    const res = await send()
+    if (!res.ok) setError((await res.json().catch(() => ({ error: 'That did not work. Try again' }))).error)
     await load()
     setBusy(false)
     return res.ok
+  }
+  const run = (url: string, init: RequestInit) => settle(() => fetch(url, init))
+  const uploadAs = (file: File | undefined, as: string) => {
+    if (file) settle(() => uploadFile(`${api}/documents`, file, { kind: as }))
   }
   const move = (action: Detail['actions'][number]) => {
     const reason = action.needsReason ? window.prompt(`${action.label}: give a reason`) : undefined
     if (action.needsReason && !reason?.trim()) return
     run(api, json('PATCH', { status: action.to, reason }))
-  }
-
-  const upload = (file: File | undefined) => {
-    if (!file) return
-    const form = new FormData()
-    form.append('kind', kind)
-    form.append('file', file)
-    run(`${api}/documents`, { method: 'POST', body: form })
   }
 
   const download = async (docId: string) => {
@@ -107,7 +104,7 @@ export default function ApplicationPage() {
         )}
       </section>
 
-      {(data.act || a.status === 'awaiting_notary_action') && <CompletionSection id={id} data={data} busy={busy} run={run} />}
+      {(data.act || a.status === 'awaiting_notary_action') && <CompletionSection uploadFinal={(file) => uploadAs(file, 'final')} id={id} data={data} busy={busy} run={run} />}
 
       {/* Money and bookings only exist once the Notary has approved. */}
       {(data.payments.length > 0 || data.appointments.length > 0 || ['approved', 'paid', 'scheduled', 'awaiting_notary_action'].includes(a.status)) && (
@@ -140,7 +137,7 @@ export default function ApplicationPage() {
               <option value="supporting">Supporting</option>
             </select>
             <input type="file" aria-label="Choose file" disabled={busy} accept=".pdf,.docx,.jpg,.jpeg,.png" className="text-sm"
-              onChange={(e) => { upload(e.target.files?.[0]); e.target.value = '' }} />
+              onChange={(e) => { uploadAs(e.target.files?.[0], kind); e.target.value = '' }} />
           </div>
         )}
       </section>

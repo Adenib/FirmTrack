@@ -3,6 +3,7 @@ import { createServerClient } from '@supabase/ssr'
 import { createHash } from 'crypto'
 import * as otpauth from 'otpauth'
 import { createTestTenant, createTestUser, destroyTestTenant, supabaseAdmin, type TestTenant } from '../helpers/test-client'
+import { uploadFile } from '../../src/lib/notarytrack/upload-file'
 import { challengeAndVerifyWithRetry } from '@/lib/mfa-verify'
 
 const APP_URL = 'http://localhost:3000'
@@ -47,12 +48,8 @@ describe('NotaryTrack completion and verification', () => {
       body: JSON.stringify({ action: 'act', act_type: 'Affidavit', performed_at: new Date().toISOString().slice(0, 10), document_id: documentId, ...extra }),
     })
   const step = (who: TestTenant, body: unknown) => who.fetch(api('/completion'), { method: 'POST', body: JSON.stringify(body) })
-  const upload = (kind: string) => {
-    const form = new FormData()
-    form.append('kind', kind)
-    form.append('file', new Blob([contents], { type: 'application/pdf' }), 'secret-client-name.pdf')
-    return staff.fetch(api('/documents'), { method: 'POST', body: form })
-  }
+  const upload = (kind: string) =>
+    uploadFile(api('/documents'), new File([contents], 'secret-client-name.pdf', { type: 'application/pdf' }), { kind }, staff.fetch)
   const detail = async () => (await tenant.fetch(api())).json()
 
   beforeAll(async () => {

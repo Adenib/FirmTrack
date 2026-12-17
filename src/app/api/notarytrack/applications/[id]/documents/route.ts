@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { getStaffContext, logStaffEvent, supabaseAdmin } from '@/lib/notarytrack/context'
 import { loadApplication } from '@/lib/notarytrack/applications'
 import { EDITABLE_STATUSES } from '@/lib/notarytrack/lifecycle'
-import { storeDocument } from '@/lib/notarytrack/store-document'
+import { startDocumentUpload, storeDocument } from '@/lib/notarytrack/store-document'
 import { DOCUMENTS_BUCKET } from '@/lib/doctrack/constants'
 
 type Params = { params: Promise<{ id: string }> }
@@ -37,10 +37,9 @@ export async function POST(request: Request, { params }: Params) {
   if (response) return response
   const loaded = await loadApplication(context, (await params).id)
   if (!loaded) return NextResponse.json({ error: 'Application not found' }, { status: 404 })
-  const form = await request.formData()
-  const kind = form.get('kind')
-  const file = form.get('file')
-  if (typeof kind !== 'string' || !KINDS.includes(kind) || !(file instanceof File)) {
+  const body = await request.json().catch(() => ({}))
+  const { kind } = body
+  if (!KINDS.includes(kind)) {
     return NextResponse.json({ error: `kind (${KINDS.join(', ')}) and file are required` }, { status: 400 })
   }
   const open = kind === 'final'
@@ -50,8 +49,14 @@ export async function POST(request: Request, { params }: Params) {
     const error = kind === 'final' ? 'The final copy is added after the client has attended' : 'Documents can no longer be added'
     return NextResponse.json({ error }, { status: 400 })
   }
+  if (body.step === 'start') {
+    const started = await startDocumentUpload(context.tenantId, loaded.application.id, body)
+    return started.upload
+      ? NextResponse.json(started.upload)
+      : NextResponse.json({ error: started.error }, { status: started.status })
+  }
   const stored = await storeDocument({
-    tenantId: context.tenantId, applicationId: loaded.application.id, kind, file,
+    tenantId: context.tenantId, applicationId: loaded.application.id, kind, path: body.path, filename: body.filename,
     existing: loaded.documents, uploadedBy: context.userId,
   })
   if (!stored.document) return NextResponse.json({ error: stored.error }, { status: stored.status })

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/notarytrack/context'
 import { loadOwnApplication, logClientEvent, requireClient } from '@/lib/notarytrack/portal'
-import { storeDocument } from '@/lib/notarytrack/store-document'
+import { startDocumentUpload, storeDocument } from '@/lib/notarytrack/store-document'
 import { DOCUMENTS_BUCKET } from '@/lib/doctrack/constants'
 
 type Params = { params: Promise<{ slug: string; id: string }> }
@@ -40,14 +40,15 @@ export async function POST(request: Request, { params }: Params) {
     return bad('You have reached the upload limit. Contact the firm')
   }
 
-  const form = await request.formData()
-  const kind = form.get('kind')
-  const file = form.get('file')
-  if (typeof kind !== 'string' || !['original', 'identification', 'supporting'].includes(kind) || !(file instanceof File)) {
-    return bad('Choose what the file is, and the file')
+  const body = await request.json().catch(() => ({}))
+  const { kind } = body
+  if (!['original', 'identification', 'supporting'].includes(kind)) return bad('Choose what the file is, and the file')
+  if (body.step === 'start') {
+    const started = await startDocumentUpload(session.firm.id, loaded.application.id, body)
+    return started.upload ? NextResponse.json(started.upload) : bad(started.error!, started.status)
   }
   const stored = await storeDocument({
-    tenantId: session.firm.id, applicationId: loaded.application.id, kind, file,
+    tenantId: session.firm.id, applicationId: loaded.application.id, kind, path: body.path, filename: body.filename,
     existing: loaded.documents, uploadedBy: null, byClient: true,
   })
   if (!stored.document) return bad(stored.error!, stored.status)

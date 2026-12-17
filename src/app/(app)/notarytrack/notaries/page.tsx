@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { uploadFile } from '@/lib/notarytrack/upload-file'
 import { NOTARY_TRANSITIONS, type NotaryStatus } from '@/lib/notarytrack/notary-status'
 
 type Notary = {
@@ -47,15 +48,16 @@ export default function NotariesPage() {
 
   useEffect(() => { load() }, [load])
 
-  const run = async (url: string, init: RequestInit) => {
+  const settle = async (send: () => Promise<Response>) => {
     setBusy(true)
     setError('')
-    const res = await fetch(url, init)
+    const res = await send()
     if (res.ok) await load()
-    else setError((await res.json()).error)
+    else setError((await res.json().catch(() => ({ error: 'That did not work. Try again' }))).error)
     setBusy(false)
     return res.ok
   }
+  const run = (url: string, init: RequestInit) => settle(() => fetch(url, init))
   const json = (method: string, payload: unknown): RequestInit => ({
     method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload),
   })
@@ -84,11 +86,7 @@ export default function NotariesPage() {
   }
 
   const upload = (id: string, file: File | undefined) => {
-    if (!file) return
-    const data = new FormData()
-    data.append('id', id)
-    data.append('file', file)
-    run('/api/notarytrack/notaries/evidence', { method: 'POST', body: data })
+    if (file) settle(() => uploadFile('/api/notarytrack/notaries/evidence', file, { id }))
   }
 
   const view = async (id: string) => {

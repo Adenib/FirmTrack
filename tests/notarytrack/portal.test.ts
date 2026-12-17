@@ -1,5 +1,6 @@
 import { beforeAll, afterAll, describe, it, expect } from 'vitest'
 import { createTestTenant, destroyTestTenant, supabaseAdmin, type TestTenant } from '../helpers/test-client'
+import { uploadFile } from '../../src/lib/notarytrack/upload-file'
 
 const APP_URL = 'http://localhost:3000'
 const unique = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
@@ -130,10 +131,12 @@ describe('NotaryTrack client portal', () => {
     applicationId = (await created.json()).application.id
 
     expect((await ada(own(), { method: 'PATCH' })).status).toBe(400)
-    const form = new FormData()
-    form.append('kind', 'original')
-    form.append('file', new Blob(['%PDF-1.4 mine'], { type: 'application/pdf' }), 'mine.pdf')
-    expect((await ada(own('/documents'), { method: 'POST', body: form })).status).toBe(201)
+    // Bigger than the host allows through the app, so it has to go to storage.
+    const mine = new File(['%PDF-1.4 mine', new Uint8Array(6 * 1024 * 1024)], 'mine.pdf', { type: 'application/pdf' })
+    expect((await uploadFile(own('/documents'), mine, { kind: 'original' }, ada)).status).toBe(201)
+    // A finish request cannot point at a file outside this application.
+    const stray = { step: 'finish', kind: 'original', filename: 'x.pdf', path: `${otherFirm.tenantId}/notarytrack/x/${'0'.repeat(36)}.pdf` }
+    expect((await post(ada, own('/documents'), stray)).status).toBe(400)
     expect((await ada(own(), { method: 'PATCH' })).status).toBe(200)
 
     const staffView = await (await firm.fetch(`/api/notarytrack/applications/${applicationId}`)).json()

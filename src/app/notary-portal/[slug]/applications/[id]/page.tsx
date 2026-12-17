@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
 import { STATUS_LABELS } from '@/lib/notarytrack/lifecycle'
+import { uploadFile } from '@/lib/notarytrack/upload-file'
 import { METHOD_LABELS, type PaymentMethod } from '@/lib/notarytrack/payments'
 import type { PortalDetail } from '../../types'
 
@@ -32,22 +33,18 @@ export default function PortalApplication() {
 
   useEffect(() => { load() }, [load])
 
-  const run = async (url: string, init: RequestInit) => {
+  const settle = async (send: () => Promise<Response>) => {
     setBusy(true)
     setError('')
-    const res = await fetch(url, init)
-    // A refused upload can come back from the host without a JSON body.
-    if (!res.ok) setError((await res.json().catch(() => ({ error: 'That did not work. The file may be too large' }))).error)
+    const res = await send()
+    if (!res.ok) setError((await res.json().catch(() => ({ error: 'That did not work. Try again' }))).error)
     await load()
     setBusy(false)
   }
+  const run = (url: string, init: RequestInit) => settle(() => fetch(url, init))
 
   const upload = (file: File | undefined) => {
-    if (!file) return
-    const form = new FormData()
-    form.append('kind', kind)
-    form.append('file', file)
-    run(`${api}/documents`, { method: 'POST', body: form })
+    if (file) settle(() => uploadFile(`${api}/documents`, file, { kind }))
   }
   const download = async (docId: string) => {
     const res = await fetch(`${api}/documents?doc=${docId}`)
