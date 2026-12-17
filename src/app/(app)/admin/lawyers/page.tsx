@@ -7,6 +7,7 @@ type Category = {
   id: string
   name: string
   sort_order: number
+  default_rate_ngn: number | null
 }
 
 type UserOption = {
@@ -72,6 +73,8 @@ export default function LawyersPage() {
   const [rateAmount, setRateAmount] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [rateDrafts, setRateDrafts] = useState({})
+  const [savingCategory, setSavingCategory] = useState('')
 
   const [costRates, setCostRates] = useState<InternalCostRate[]>([])
   const [costScope, setCostScope] = useState<'lawyer' | 'category'>('category')
@@ -150,6 +153,41 @@ export default function LawyersPage() {
 
   const availableRateTypes = RATE_TYPES.filter((t) => !addedRates.some((r) => r.type === t))
 
+  // Picking a category for a new lawyer fills in that category's default Rate A,
+  // which can be changed or removed. A Rate A typed by hand is left alone.
+  const handleCategoryChange = (id: string) => {
+    setCategoryId(id)
+    if (editingId) return
+    const fallback = Number(categories.find((c) => c.id === id)?.default_rate_ngn) || 0
+    const others = addedRates.filter((r) => !(r.type === 'A' && r.auto))
+    if (others.some((r) => r.type === 'A')) return
+    const next = fallback > 0 ? [{ type: 'A', ngn: fallback, usd: null, auto: true }, ...others] : others
+    setAddedRates(next)
+    setRateType(RATE_TYPES.find((t) => !next.some((r) => r.type === t)) || '')
+  }
+
+  const handleSaveCategoryRate = async (category: Category) => {
+    setSavingCategory(category.id)
+    setError('')
+    const draft = rateDrafts[category.id]
+    const response = await fetch('/api/admin/lawyer-categories', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: category.id, default_rate_ngn: draft === undefined ? category.default_rate_ngn : draft }),
+    })
+    const result = await response.json()
+    setSavingCategory('')
+    if (!response.ok) {
+      setError(result.error || 'Could not save the rate')
+      return
+    }
+    setRateDrafts((prev) => {
+      const { [category.id]: _done, ...rest } = prev
+      return rest
+    })
+    await loadData()
+  }
+
   const handleAddRate = () => {
     const ngn = Number(rateAmount)
     if (!rateType || !ngn || ngn <= 0) return
@@ -208,7 +246,7 @@ export default function LawyersPage() {
     const rates = addedRates.map((r) => ({
       rate_type: r.type,
       amount: r.usd ?? ngnToUsd(r.ngn),
-    }))
+    })).filter((r) => r.amount > 0)
 
     const response = await fetch('/api/admin/lawyers', {
       method: editingId ? 'PATCH' : 'POST',
@@ -308,7 +346,7 @@ export default function LawyersPage() {
 
           <select
             value={categoryId}
-            onChange={(e) => setCategoryId(e.target.value)}
+            onChange={(e) => handleCategoryChange(e.target.value)}
             className="px-3 py-2 border rounded-md text-sm"
           >
             <option value="">No category</option>
@@ -388,10 +426,21 @@ export default function LawyersPage() {
                   key={r.type}
                   className="flex items-center justify-between text-sm bg-gray-50 border border-gray-200 rounded-md px-3 py-2"
                 >
-                  <span>
-                    <span className="font-medium text-gray-700">Rate {r.type}:</span>{' '}
-                    <span className="text-gray-600">{formatNGN(r.ngn)}</span>{' '}
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium text-gray-700">Rate {r.type}:</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      aria-label={`Rate ${r.type} amount (NGN)`}
+                      value={Math.round(r.ngn * 100) / 100 || ''}
+                      onChange={(e) =>
+                        setAddedRates(addedRates.map((x) => (x.type === r.type ? { ...x, ngn: Number(e.target.value), usd: null, auto: false } : x)))
+                      }
+                      className="w-36 px-2 py-1 border rounded-md bg-white"
+                    />
                     <span className="text-gray-400">(≈ {formatUSD(ngnToUsd(r.ngn))})</span>
+                    {r.auto && <span className="text-xs text-gray-400">category default</span>}
                   </span>
                   <button
                     type="button"
@@ -420,6 +469,43 @@ export default function LawyersPage() {
         )}
         {error && <p className="text-red-600 text-sm">{error}</p>}
       </form>
+
+      <div className="bg-white border border-gray-200 rounded-lg p-4 mb-8">
+        <h2 className="text-lg font-semibold text-gray-900 mb-1">Categories and default rates</h2>
+        <p className="text-sm text-gray-600 mb-3">
+          Choosing a category for a new lawyer fills in its Rate A (NGN per hour), which you can still change for that
+          lawyer. Changing a default here does not change lawyers already set up.
+        </p>
+        <div className="space-y-2">
+          {categories.map((c) => {
+            const shown = rateDrafts[c.id] ?? (c.default_rate_ngn ?? '')
+            const changed = rateDrafts[c.id] !== undefined
+            return (
+              <div key={c.id} className="flex flex-wrap items-center gap-3">
+                <span className="w-44 text-sm text-gray-800">{c.name}</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder="No default"
+                  aria-label={`${c.name} default rate (NGN)`}
+                  value={shown}
+                  onChange={(e) => setRateDrafts({ ...rateDrafts, [c.id]: e.target.value })}
+                  className="w-40 px-2 py-1 border rounded-md text-sm"
+                />
+                <button
+                  type="button"
+                  disabled={!changed || savingCategory === c.id}
+                  onClick={() => handleSaveCategoryRate(c)}
+                  className="text-sm text-blue-600 hover:underline disabled:opacity-40 disabled:no-underline"
+                >
+                  {savingCategory === c.id ? 'Saving...' : 'Save'}
+                </button>
+              </div>
+            )
+          })}
+        </div>
+      </div>
 
       {loading ? (
         <p className="text-gray-500">Loading...</p>

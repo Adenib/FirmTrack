@@ -85,7 +85,7 @@ export async function POST(request: Request) {
     const leaveTypeRows = DEFAULT_LEAVE_TYPES.map((lt) => ({ tenant_id: org.id, ...lt }))
     await supabaseAdmin.from('leave_types').insert(leaveTypeRows)
 
-    const categoryRows = DEFAULT_LAWYER_CATEGORIES.map((name, i) => ({ tenant_id: org.id, name, sort_order: i + 1, is_default: true }))
+    const categoryRows = DEFAULT_LAWYER_CATEGORIES.map((c, i) => ({ tenant_id: org.id, name: c.name, sort_order: i + 1, is_default: true, default_rate_ngn: c.rate }))
     await supabaseAdmin.from('lawyer_categories').insert(categoryRows)
 
     await logSecurityEvent({
