@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 import { DEFAULT_ACCOUNTS } from '@/lib/accounttrack/default-accounts'
 import { DEFAULT_LEAVE_TYPES } from '@/lib/hrtrack/default-leave-types'
+import { DEFAULT_LAWYER_CATEGORIES } from '@/lib/default-lawyer-categories'
 import { logSecurityEvent } from '@/lib/audit-log'
 import { currencyForPhone } from '@/lib/currency/calling-codes'
 import { notifyNewSignup } from '@/lib/creator/notify-signup'
@@ -83,6 +84,9 @@ export async function POST(request: Request) {
 
     const leaveTypeRows = DEFAULT_LEAVE_TYPES.map((lt) => ({ tenant_id: org.id, ...lt }))
     await supabaseAdmin.from('leave_types').insert(leaveTypeRows)
+
+    const categoryRows = DEFAULT_LAWYER_CATEGORIES.map((name, i) => ({ tenant_id: org.id, name, sort_order: i + 1, is_default: true }))
+    await supabaseAdmin.from('lawyer_categories').insert(categoryRows)
 
     await logSecurityEvent({
       eventType: 'terms_accepted',
