@@ -153,15 +153,15 @@ export default function LawyersPage() {
 
   const availableRateTypes = RATE_TYPES.filter((t) => !addedRates.some((r) => r.type === t))
 
-  // Picking a category for a new lawyer fills in that category's default Rate A,
-  // which can be changed or removed. A Rate A typed by hand is left alone.
+  // Choosing a category, for a new or an existing lawyer, puts that category's
+  // default into Rate A. It only changes the form: it can be edited or removed
+  // before saving. A Rate A typed in during this visit is left alone, and so is
+  // Rate A when the category has no default.
   const handleCategoryChange = (id: string) => {
     setCategoryId(id)
-    if (editingId) return
     const fallback = Number(categories.find((c) => c.id === id)?.default_rate_ngn) || 0
-    const others = addedRates.filter((r) => !(r.type === 'A' && r.auto))
-    if (others.some((r) => r.type === 'A')) return
-    const next = fallback > 0 ? [{ type: 'A', ngn: fallback, usd: null, auto: true }, ...others] : others
+    if (fallback <= 0 || addedRates.some((r) => r.type === 'A' && r.touched)) return
+    const next = [{ type: 'A', ngn: fallback, usd: null, auto: true, touched: false }, ...addedRates.filter((r) => r.type !== 'A')]
     setAddedRates(next)
     setRateType(RATE_TYPES.find((t) => !next.some((r) => r.type === t)) || '')
   }
@@ -192,7 +192,7 @@ export default function LawyersPage() {
     const ngn = Number(rateAmount)
     if (!rateType || !ngn || ngn <= 0) return
 
-    setAddedRates([...addedRates, { type: rateType, ngn, usd: null }])
+    setAddedRates([...addedRates, { type: rateType, ngn, usd: null, touched: true }])
     setRateAmount('')
     const next = RATE_TYPES.find((t) => t !== rateType && !addedRates.some((r) => r.type === t))
     setRateType(next || '')
@@ -229,7 +229,7 @@ export default function LawyersPage() {
     // The stored amount is kept as it is unless the rate is changed here, so
     // saving never shifts a rate just because the exchange rate has moved.
     const rates = (lawyer.lawyer_rates || [])
-      .map((r) => ({ type: r.rate_type, ngn: r.amount * exchangeRate, usd: r.amount }))
+      .map((r) => ({ type: r.rate_type, ngn: r.amount * exchangeRate, usd: r.amount, touched: false }))
       .sort((a, b) => a.type.localeCompare(b.type))
     setAddedRates(rates)
     setRateType(RATE_TYPES.find((t) => !rates.some((r) => r.type === t)) || '')
@@ -435,7 +435,7 @@ export default function LawyersPage() {
                       aria-label={`Rate ${r.type} amount (NGN)`}
                       value={Math.round(r.ngn * 100) / 100 || ''}
                       onChange={(e) =>
-                        setAddedRates(addedRates.map((x) => (x.type === r.type ? { ...x, ngn: Number(e.target.value), usd: null, auto: false } : x)))
+                        setAddedRates(addedRates.map((x) => (x.type === r.type ? { ...x, ngn: Number(e.target.value), usd: null, auto: false, touched: true } : x)))
                       }
                       className="w-36 px-2 py-1 border rounded-md bg-white"
                     />
@@ -473,8 +473,8 @@ export default function LawyersPage() {
       <div className="bg-white border border-gray-200 rounded-lg p-4 mb-8">
         <h2 className="text-lg font-semibold text-gray-900 mb-1">Categories and default rates</h2>
         <p className="text-sm text-gray-600 mb-3">
-          Choosing a category for a new lawyer fills in its Rate A (NGN per hour), which you can still change for that
-          lawyer. Changing a default here does not change lawyers already set up.
+          Choosing a category for a lawyer, new or existing, fills in its Rate A (NGN per hour), which you can still
+          change before saving. Changing a default here does not change lawyers already set up.
         </p>
         <div className="space-y-2">
           {categories.map((c) => {
