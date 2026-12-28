@@ -3,6 +3,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
+import ExcelUpload from '@/components/admin/excel-upload'
 import MatterSearchInput from '@/components/timetrack/matter-search-input'
 
 const LAW_TYPES = ['Corporate','Litigation','Debt Recovery','Employment','Real Estate','Intellectual Property','Tax','Banking & Finance','Mergers & Acquisitions','Family','Criminal','Immigration','Other']
@@ -222,7 +223,8 @@ export default function NewMatterPage() {
   return (
     <div className='p-8 max-w-4xl'>
       <h1 className='text-2xl font-bold text-gray-900 mb-1'>New Matter</h1>
-      <p className='text-gray-600 mb-6'>Open a new matter. Search for an existing client or create one inline.</p>
+      <p className='text-gray-600 mb-4'>Open a new matter. Search for an existing client or create one inline.</p>
+      <ExcelUpload endpoint='/api/admin/matters/import' noun='matters' />
 
       <div className='bg-white border border-gray-200 rounded-lg p-5 mb-6'>
         <h2 className='font-semibold text-gray-900 mb-2'>Find an existing matter</h2>

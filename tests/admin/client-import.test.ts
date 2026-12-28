@@ -57,7 +57,7 @@ describe('client upload route', () => {
   }
   const send = (who: TestTenant, bytes: Uint8Array, name = 'clients.xlsx', query = '') => {
     const form = new FormData()
-    form.append('file', new Blob([bytes]), name)
+    form.append('file', new Blob([bytes as BlobPart]), name)
     return who.fetch(`/api/admin/clients/import${query}`, { method: 'POST', body: form })
   }
 
