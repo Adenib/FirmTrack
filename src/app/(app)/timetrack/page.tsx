@@ -7,12 +7,13 @@ import MatterSearchInput from '@/components/timetrack/matter-search-input'
 import MatterSummaryCard from '@/components/timetrack/matter-summary-card'
 import CalendarEventPicker from '@/components/timetrack/calendar-event-picker'
 import useTimetrackLookups, { lawyerRateFor } from '@/components/timetrack/use-timetrack-lookups'
+import { localDate, localToday } from '@/lib/local-date'
 import { PlayIcon, PauseIcon } from '@/components/brand/icons'
 
 const DRAFT_KEY = 'firmtrack-timesheet-draft'
 const AI_HIDDEN_KEY = 'firmtrack-ai-drafting-hidden'
 
-const today = () => new Date().toISOString().split('T')[0]
+const today = localToday
 
 const emptyRow = () => ({
   rowId: crypto.randomUUID(),
@@ -112,7 +113,12 @@ export default function TimeTrackPage() {
       if (raw) {
         const parsed = JSON.parse(raw)
         if (Array.isArray(parsed) && parsed.length > 0) {
-          setRows(parsed.map((r) => ({ ...r, timerRunning: false })))
+          // A row left blank on an earlier day starts on today, not that day.
+          setRows(parsed.map((r) => ({
+            ...r,
+            timerRunning: false,
+            date: !r.matterId && !r.hours && !r.explanation && !r.timerSeconds ? today() : r.date,
+          })))
         }
       }
     } catch {
@@ -189,7 +195,7 @@ export default function TimeTrackPage() {
           ...r,
           calendarEventId: event.id,
           calendarEventLabel: event.title,
-          date: startAt.toISOString().split('T')[0],
+          date: localDate(startAt),
           hours: hours > 0 ? hours.toFixed(2) : r.hours,
         }
         if (event.matter) {

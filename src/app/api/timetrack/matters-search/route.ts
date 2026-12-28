@@ -23,11 +23,15 @@ export async function GET(request: Request) {
     .from('matters')
     .select('id, matter_id, case_name, client_id, rate_type, status, clients(name)')
     .eq('tenant_id', profile.tenant_id)
-    .order('open_date', { ascending: false })
-    .limit(20)
+    .order('case_name', { ascending: true })
+    .limit(50)
 
   if (q) {
-    query = query.or(`matter_id.ilike.%${q}%,case_name.ilike.%${q}%`)
+    // Wildcards are matched literally, and the value is quoted so commas and
+    // brackets in a matter name cannot change the meaning of the filter.
+    const like = q.replace(/[\\%_]/g, '\\$&')
+    const quoted = like.replace(/[\\"]/g, '\\$&')
+    query = query.or(`matter_id.ilike."%${quoted}%",case_name.ilike."%${quoted}%"`)
   }
 
   const { data: matters, error } = await query

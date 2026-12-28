@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { localDate } from '@/lib/local-date'
 import MatterSearchInput from '@/components/timetrack/matter-search-input'
 import useTimetrackLookups, { lawyerRateFor } from '@/components/timetrack/use-timetrack-lookups'
 
@@ -44,7 +45,7 @@ function ConvertForm({ activity, lawyers, taskCodes, onCancel, onConverted }) {
           matter_id: matter.id,
           lawyer_id: lawyerId || null,
           task_code_id: taskCodeId || null,
-          entry_date: activity.logged_at.split('T')[0],
+          entry_date: localDate(new Date(activity.logged_at)),
           hours: parsedHours,
           rate: rate || 0,
           amount: parsedHours * (rate || 0),

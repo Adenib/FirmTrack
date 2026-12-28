@@ -3,12 +3,13 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
+import { localToday } from '@/lib/local-date'
 import MatterSearchInput from '@/components/timetrack/matter-search-input'
 import useTimetrackLookups from '@/components/timetrack/use-timetrack-lookups'
 
 const DRAFT_KEY = 'firmtrack-quickfee-draft'
 
-const today = () => new Date().toISOString().split('T')[0]
+const today = localToday
 
 const emptyRow = () => ({
   rowId: crypto.randomUUID(),
