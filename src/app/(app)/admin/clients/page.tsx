@@ -10,6 +10,8 @@ type Client = {
   email: string | null
   phone: string | null
   company: string | null
+  client_code?: string | null
+  location?: string | null
   created_at: string
 }
 
@@ -24,6 +26,42 @@ export default function ClientsPage() {
   const [currencyOptions, setCurrencyOptions] = useState(['NGN'])
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
+  const [showUpload, setShowUpload] = useState(false)
+  const [uploadFile, setUploadFile] = useState<File | null>(null)
+  const [uploadBusy, setUploadBusy] = useState(false)
+  const [uploadError, setUploadError] = useState('')
+  const [preview, setPreview] = useState(null)
+  const [uploadResult, setUploadResult] = useState(null)
+
+  const sendUpload = async (file: File, dry: boolean) => {
+    setUploadBusy(true)
+    setUploadError('')
+    const body = new FormData()
+    body.append('file', file)
+    const res = await fetch(`/api/admin/clients/import${dry ? '?dry=1' : ''}`, { method: 'POST', body })
+    const result = await res.json().catch(() => ({ error: 'That did not work. Try again' }))
+    setUploadBusy(false)
+    if (!res.ok) { setUploadError(result.error); return null }
+    return result
+  }
+
+  const choosePickedFile = async (file: File | undefined) => {
+    setUploadResult(null)
+    setPreview(null)
+    setUploadFile(file || null)
+    if (file) setPreview(await sendUpload(file, true))
+  }
+
+  const confirmUpload = async () => {
+    if (!uploadFile) return
+    const result = await sendUpload(uploadFile, false)
+    if (result) {
+      setUploadResult(result)
+      setPreview(null)
+      setUploadFile(null)
+      await loadClients()
+    }
+  }
 
   const loadClients = async () => {
     setLoading(true)
@@ -83,7 +121,70 @@ export default function ClientsPage() {
   return (
     <div className="p-8 max-w-3xl">
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Clients</h1>
-      <p className="text-gray-600 mb-6">Manage clients your organization works with.</p>
+      <div className="flex items-start justify-between gap-4 mb-6">
+        <p className="text-gray-600">Manage clients your organization works with.</p>
+        <button
+          type="button"
+          onClick={() => setShowUpload(!showUpload)}
+          className="shrink-0 border border-blue-600 text-blue-600 px-3 py-2 rounded-md text-sm hover:bg-blue-50"
+        >
+          Upload from Excel
+        </button>
+      </div>
+
+      {showUpload && (
+        <section className="bg-white border border-gray-200 rounded-lg p-4 mb-6 space-y-3 text-sm">
+          <p className="font-medium text-gray-900">1. Get the upload format</p>
+          <p className="text-gray-600">
+            A blank Excel file with the right headers, made fresh when you click. Fill in one client per row. Only Client Name is required.
+          </p>
+          <a href="/api/admin/clients/import" className="inline-block bg-blue-600 text-white px-3 py-2 rounded-md hover:bg-blue-700">
+            Download upload format
+          </a>
+
+          <p className="font-medium text-gray-900 pt-2">2. Upload your filled file</p>
+          <input
+            type="file"
+            accept=".xlsx"
+            disabled={uploadBusy}
+            onChange={(e) => { choosePickedFile(e.target.files?.[0]); e.target.value = '' }}
+          />
+          {uploadBusy && <p className="text-gray-500">Working...</p>}
+          {uploadError && <p className="text-red-600">{uploadError}</p>}
+
+          {preview && (
+            <div className="bg-gray-50 border border-gray-200 rounded-md p-3 space-y-1">
+              <p>{preview.total} clients found in the file.</p>
+              <p><span className="font-medium">{preview.toImport}</span> will be added.</p>
+              {preview.duplicates > 0 && (
+                <p className="text-amber-700">
+                  {preview.duplicates} skipped because a client with the same name already exists or is repeated in the file
+                  {preview.duplicateNames.length > 0 && ` (for example ${preview.duplicateNames.slice(0, 3).join(', ')})`}.
+                </p>
+              )}
+              {preview.problemCount > 0 && (
+                <div className="text-red-600">
+                  <p>{preview.problemCount} rows cannot be used:</p>
+                  <ul className="list-disc ml-5">{preview.problems.slice(0, 5).map((p) => <li key={p}>{p}</li>)}</ul>
+                </div>
+              )}
+              <button
+                type="button"
+                disabled={uploadBusy || preview.toImport === 0}
+                onClick={confirmUpload}
+                className="mt-2 bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 disabled:opacity-50"
+              >
+                Add {preview.toImport} clients
+              </button>
+            </div>
+          )}
+          {uploadResult && (
+            <p className="text-green-700">
+              Added {uploadResult.imported} clients{uploadResult.duplicates > 0 ? `, skipped ${uploadResult.duplicates} that already existed` : ''}.
+            </p>
+          )}
+        </section>
+      )}
 
       <form onSubmit={handleCreate} className="bg-white border border-gray-200 rounded-lg p-4 mb-8 space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -147,7 +248,7 @@ export default function ClientsPage() {
               <div>
                 <p className="font-medium text-gray-900">{c.name}</p>
                 <p className="text-sm text-gray-500">
-                  {[c.company, c.email, c.phone].filter(Boolean).join(' · ')}
+                  {[c.client_code, c.company, c.email, c.phone, c.location].filter(Boolean).join(' · ')}
                 </p>
               </div>
               <a href={`/admin/clients/${c.id}`} className="text-xs text-blue-600 hover:underline">
