@@ -62,6 +62,18 @@ export default function FaqChatWidget() {
   const [chatError, setChatError] = useState('')
   const [agentTyping, setAgentTyping] = useState(false)
   const lastTypingPingRef = useRef(0)
+  const [salesOnline, setSalesOnline] = useState<boolean | null>(null)
+
+  // Is a sales team member online right now? Checked when the form opens.
+  useEffect(() => {
+    if (view !== 'sales-form') return
+    let cancelled = false
+    fetch('/api/chat-availability?kind=sales')
+      .then((r) => r.json())
+      .then((r) => { if (!cancelled) setSalesOnline(!!r.available) })
+      .catch(() => { if (!cancelled) setSalesOnline(null) })
+    return () => { cancelled = true }
+  }, [view])
 
   useEffect(() => {
     try {
@@ -210,6 +222,12 @@ export default function FaqChatWidget() {
               <p className="text-sm text-gray-600 mb-3">
                 Tell us a bit about yourself and we&apos;ll connect you with sales.
               </p>
+              {salesOnline !== null && (
+                <p className={`text-xs mb-3 ${salesOnline ? 'text-green-700' : 'text-gray-500'}`}>
+                  <span className={`inline-block w-2 h-2 rounded-full mr-1.5 ${salesOnline ? 'bg-green-500' : 'bg-gray-300'}`} />
+                  {salesOnline ? 'Our sales team is online now.' : 'Our sales team is offline. Leave a message and we will reply by email.'}
+                </p>
+              )}
               <form onSubmit={submitSalesForm} className="space-y-2">
                 <input
                   type="text"

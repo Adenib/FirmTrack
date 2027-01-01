@@ -41,6 +41,27 @@ export default function StaffClient({ currentAdminId }) {
     load()
   }, [])
 
+  // Keep the Online column fresh without reloading the page.
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    const t = setInterval(async () => {
+      setNow(Date.now())
+      const res = await fetch('/api/creator/staff')
+      if (res.ok) setStaff((await res.json()).staff || [])
+    }, 30_000)
+    return () => clearInterval(t)
+  }, [])
+
+  const seenText = (iso) => {
+    if (!iso) return 'Never'
+    const mins = Math.floor((now - new Date(iso).getTime()) / 60000)
+    if (mins < 1) return 'Just now'
+    if (mins < 60) return `${mins} min ago`
+    const hours = Math.floor(mins / 60)
+    if (hours < 24) return `${hours} hr ago`
+    return new Date(iso).toLocaleDateString()
+  }
+
   const [pickQuery, setPickQuery] = useState('')
   const [people, setPeople] = useState([])
   const [pickOpen, setPickOpen] = useState(false)
@@ -230,6 +251,7 @@ export default function StaffClient({ currentAdminId }) {
                 <th className="text-left px-4 py-3 text-gray-500 font-medium">Name</th>
                 <th className="text-left px-4 py-3 text-gray-500 font-medium">Email</th>
                 <th className="text-left px-4 py-3 text-gray-500 font-medium">Cadre</th>
+                <th className="text-left px-4 py-3 text-gray-500 font-medium">Online</th>
                 <th className="text-left px-4 py-3 text-gray-500 font-medium">Status</th>
                 <th className="text-left px-4 py-3 text-gray-500 font-medium">Added</th>
                 <th className="text-left px-4 py-3 text-gray-500 font-medium">Actions</th>
@@ -251,6 +273,13 @@ export default function StaffClient({ currentAdminId }) {
                     <span className={`text-xs px-2 py-0.5 rounded capitalize font-medium ${cadreBadge[member.role] || 'bg-gray-100 text-gray-600'}`}>
                       {member.role}
                     </span>
+                  </td>
+                  <td className="px-4 py-3 text-xs whitespace-nowrap">
+                    {member.status === 'active' && member.last_seen_at && now - new Date(member.last_seen_at).getTime() <= 150000 ? (
+                      <span className="text-green-700"><span className="inline-block w-2 h-2 rounded-full bg-green-500 mr-1.5" />Online</span>
+                    ) : (
+                      <span className="text-gray-500"><span className="inline-block w-2 h-2 rounded-full bg-gray-300 mr-1.5" />{seenText(member.last_seen_at)}</span>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     <span className={`text-xs px-2 py-0.5 rounded ${member.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-600'}`}>

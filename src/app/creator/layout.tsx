@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import PresencePing from './presence-ping'
 import { getCreatorContext } from '@/lib/get-creator-context'
 import { canAccessCreatorPage } from '@/lib/creator-permissions'
 import { HomeIcon, BuildingIcon, ChartBarIcon, UsersIcon, FileCheckIcon, FilePlusIcon, CalculatorIcon, ArticleIcon, ChatBubbleIcon, StarIcon } from '@/components/brand/icons'
@@ -87,7 +88,10 @@ export default async function CreatorLayout({ children }: { children: React.Reac
         </div>
       </aside>
 
-      <main className="flex-1 bg-gray-50 overflow-y-auto">{children}</main>
+      <main className="flex-1 bg-gray-50 overflow-y-auto">
+        <PresencePing />
+        {children}
+      </main>
     </div>
   )
 }

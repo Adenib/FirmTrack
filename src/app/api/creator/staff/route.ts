@@ -62,7 +62,7 @@ export async function GET(request: Request) {
 
   const { data: staff, error: fetchError } = await supabaseAdmin
     .from('platform_admins')
-    .select('id, user_id, email, role, full_name, nickname, status, created_at')
+    .select('id, user_id, email, role, full_name, nickname, status, created_at, last_seen_at')
     .order('created_at', { ascending: false })
 
   if (fetchError) return NextResponse.json({ error: fetchError.message }, { status: 500 })

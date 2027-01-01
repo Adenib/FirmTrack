@@ -36,6 +36,15 @@ const STATUS_LABEL: Record<string, string> = {
 
 export default function SupportModal({ aiSupportActive, onClose }: Props) {
   const [tab, setTab] = useState<'new' | 'history'>('new')
+  const [supportOnline, setSupportOnline] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/chat-availability?kind=support')
+      .then((r) => r.json())
+      .then((r) => { if (!cancelled) setSupportOnline(!!r.available) })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [])
 
   const [subject, setSubject] = useState('')
   const [description, setDescription] = useState('')
@@ -254,7 +263,11 @@ export default function SupportModal({ aiSupportActive, onClose }: Props) {
                   />
                   <span>
                     <span className="block text-sm font-medium text-gray-900">Standard (free)</span>
-                    <span className="block text-xs text-gray-500">Chat with a human here -- usually replies within 24 hours.</span>
+                    <span className="block text-xs text-gray-500">
+                      {supportOnline
+                        ? 'Chat with a human here -- a support team member is online now.'
+                        : 'Chat with a human here -- usually replies within 24 hours.'}
+                    </span>
                   </span>
                 </label>
 
