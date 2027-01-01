@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 import { createClient as createServerClient } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
 import { canAccessCreatorPage } from '@/lib/creator-permissions'
+import { sendStaffAddedEmail } from '@/lib/creator/notify-staff'
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -152,7 +153,41 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: insertError.message }, { status: 500 })
   }
 
-  return NextResponse.json({ staff: staffRow })
+  const emailStatus = await sendStaffAddedEmail({
+    to: email,
+    name: full_name || nickname || null,
+    cadre,
+    hasFirmLogin: !!existingUser,
+  })
+  return NextResponse.json({ staff: staffRow, emailStatus })
+}
+
+// Sends the "you've been added" email again.
+export async function PUT(request: Request) {
+  const { error } = await requireStaffAccess()
+  if (error) return error
+
+  const { id } = await request.json()
+  if (!id) return NextResponse.json({ error: 'id is required' }, { status: 400 })
+
+  const { data: member } = await supabaseAdmin
+    .from('platform_admins')
+    .select('user_id, email, role, full_name, nickname, status')
+    .eq('id', id)
+    .maybeSingle()
+  if (!member) return NextResponse.json({ error: 'Staff member not found' }, { status: 404 })
+  if (member.status === 'inactive') {
+    return NextResponse.json({ error: 'This person is deactivated' }, { status: 400 })
+  }
+
+  const { data: firmUser } = await supabaseAdmin.from('users').select('id').eq('id', member.user_id).maybeSingle()
+  const emailStatus = await sendStaffAddedEmail({
+    to: member.email,
+    name: member.full_name || member.nickname,
+    cadre: member.role,
+    hasFirmLogin: !!firmUser,
+  })
+  return NextResponse.json({ emailStatus })
 }
 
 // Toggles active/inactive. Deactivating blocks that person's Creator

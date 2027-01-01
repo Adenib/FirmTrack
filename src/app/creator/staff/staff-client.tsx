@@ -45,6 +45,7 @@ export default function StaffClient({ currentAdminId }) {
   const [people, setPeople] = useState([])
   const [pickOpen, setPickOpen] = useState(false)
   const [pickedFirm, setPickedFirm] = useState(null)
+  const [notice, setNotice] = useState('')
 
   useEffect(() => {
     if (!pickOpen) return
@@ -92,9 +93,33 @@ export default function StaffClient({ currentAdminId }) {
       setFullName('')
       setNickname('')
       setCadre('developer')
+      setPickedFirm(null)
+      setNotice(emailMessage(result.emailStatus, 'Staff member added.'))
       await load()
     }
     setSubmitting(false)
+  }
+
+  const emailMessage = (status, prefix) =>
+    status === 'sent'
+      ? `${prefix} Email sent.`
+      : status === 'skipped'
+        ? `${prefix} No email was sent (email is not set up, or the address is a test address).`
+        : `${prefix} The email could not be sent. Try Resend email.`
+
+  const handleResend = async (member) => {
+    setBusyId(member.id)
+    setError('')
+    setNotice('')
+    const res = await fetch('/api/creator/staff', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: member.id }),
+    })
+    const result = await res.json()
+    if (!res.ok) setError(result.error || 'Could not resend the email')
+    else setNotice(emailMessage(result.emailStatus, `${member.email}:`))
+    setBusyId(null)
   }
 
   const handleToggleStatus = async (member) => {
@@ -192,6 +217,7 @@ export default function StaffClient({ currentAdminId }) {
         {formError && <p className="text-red-600 text-xs mt-2">{formError}</p>}
       </div>
 
+      {notice && <p className="text-green-700 text-sm mb-4">{notice}</p>}
       {error && <p className="text-red-600 text-sm mb-4">{error}</p>}
 
       {loading ? (
@@ -232,7 +258,17 @@ export default function StaffClient({ currentAdminId }) {
                     </span>
                   </td>
                   <td className="px-4 py-3 text-gray-500 text-xs">{new Date(member.created_at).toLocaleDateString()}</td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-3 space-x-3">
+                    {member.status === 'active' && (
+                      <button
+                        type="button"
+                        disabled={busyId === member.id}
+                        onClick={() => handleResend(member)}
+                        className="text-xs text-blue-600 hover:underline disabled:opacity-50"
+                      >
+                        Resend email
+                      </button>
+                    )}
                     {member.role !== 'creator' && (
                       <button
                         type="button"
