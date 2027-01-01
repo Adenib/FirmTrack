@@ -60,7 +60,11 @@ export default function ExcelUpload({ endpoint, noun, onDone }: { endpoint: stri
           <a href={endpoint} className="inline-block bg-blue-600 text-white px-3 py-2 rounded-md hover:bg-blue-700">Download upload format</a>
 
           <p className="font-medium text-gray-900 pt-2">2. Upload your filled file</p>
-          <input type="file" accept=".xlsx" disabled={busy} onChange={(e) => { choose(e.target.files?.[0]); e.target.value = '' }} />
+          <label className={`inline-block cursor-pointer bg-blue-600 text-white px-3 py-2 rounded-md hover:bg-blue-700 ${busy ? 'opacity-50 pointer-events-none' : ''}`}>
+            Choose Excel file
+            <input type="file" accept=".xlsx" className="hidden" disabled={busy} onChange={(e) => { choose(e.target.files?.[0]); e.target.value = '' }} />
+          </label>
+          <span className="ml-3 text-gray-600">{file ? file.name : 'No file chosen (.xlsx only)'}</span>
           {busy && <p className="text-gray-500">Working. A large list can take a minute...</p>}
           {error && <p className="text-red-600">{error}</p>}
 

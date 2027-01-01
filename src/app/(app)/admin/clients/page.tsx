@@ -143,12 +143,17 @@ export default function ClientsPage() {
           </a>
 
           <p className="font-medium text-gray-900 pt-2">2. Upload your filled file</p>
-          <input
-            type="file"
-            accept=".xlsx"
-            disabled={uploadBusy}
-            onChange={(e) => { choosePickedFile(e.target.files?.[0]); e.target.value = '' }}
-          />
+          <label className={`inline-block cursor-pointer bg-blue-600 text-white px-3 py-2 rounded-md hover:bg-blue-700 ${uploadBusy ? 'opacity-50 pointer-events-none' : ''}`}>
+            Choose Excel file
+            <input
+              type="file"
+              accept=".xlsx"
+              className="hidden"
+              disabled={uploadBusy}
+              onChange={(e) => { choosePickedFile(e.target.files?.[0]); e.target.value = '' }}
+            />
+          </label>
+          <span className="ml-3 text-gray-600">{uploadFile ? uploadFile.name : 'No file chosen (.xlsx only)'}</span>
           {uploadBusy && <p className="text-gray-500">Working...</p>}
           {uploadError && <p className="text-red-600">{uploadError}</p>}
 
