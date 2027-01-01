@@ -27,17 +27,59 @@ async function requireStaffAccess() {
   return { user, admin }
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const { error } = await requireStaffAccess()
   if (error) return error
 
+  // ?tenantAdmins=1[&q=text]: firm owners and admins who could be made
+  // Platform staff, with their firm's name. People who already have
+  // Creator Console access are left out.
+  const params = new URL(request.url).searchParams
+  if (params.get('tenantAdmins')) {
+    const q = (params.get('q') || '').trim().toLowerCase()
+    const [{ data: users, error: usersError }, { data: orgs }, { data: existing }] = await Promise.all([
+      supabaseAdmin.from('users').select('id, email, role, tenant_id').in('role', ['owner', 'admin']).limit(5000),
+      supabaseAdmin.from('organizations').select('id, name').limit(5000),
+      supabaseAdmin.from('platform_admins').select('user_id'),
+    ])
+    if (usersError) return NextResponse.json({ error: usersError.message }, { status: 500 })
+    const orgName = new Map((orgs || []).map((o: { id: string; name: string }) => [o.id, o.name]))
+    const taken = new Set((existing || []).map((e: { user_id: string }) => e.user_id))
+    const people = (users || [])
+      .filter((u: { id: string }) => !taken.has(u.id))
+      .map((u: { id: string; email: string; role: string; tenant_id: string }) => ({
+        id: u.id,
+        email: u.email,
+        role: u.role,
+        firm: orgName.get(u.tenant_id) || '',
+      }))
+      .filter((p: { email: string; firm: string }) => !q || p.email.toLowerCase().includes(q) || p.firm.toLowerCase().includes(q))
+      .sort((a: { firm: string; email: string }, b: { firm: string; email: string }) => a.firm.localeCompare(b.firm) || a.email.localeCompare(b.email))
+      .slice(0, 50)
+    return NextResponse.json({ people })
+  }
+
   const { data: staff, error: fetchError } = await supabaseAdmin
     .from('platform_admins')
-    .select('id, email, role, full_name, nickname, status, created_at')
+    .select('id, user_id, email, role, full_name, nickname, status, created_at')
     .order('created_at', { ascending: false })
 
   if (fetchError) return NextResponse.json({ error: fetchError.message }, { status: 500 })
-  return NextResponse.json({ staff })
+
+  // Tag anyone who is also a firm user ("Also admin at <Firm>").
+  const ids = (staff || []).map((s: { user_id: string }) => s.user_id)
+  const { data: firmUsers } = ids.length
+    ? await supabaseAdmin.from('users').select('id, role, tenant_id').in('id', ids)
+    : { data: [] as { id: string; role: string; tenant_id: string }[] }
+  const tenantIds = [...new Set((firmUsers || []).map((u: { tenant_id: string }) => u.tenant_id).filter(Boolean))]
+  const { data: orgs } = tenantIds.length
+    ? await supabaseAdmin.from('organizations').select('id, name').in('id', tenantIds)
+    : { data: [] as { id: string; name: string }[] }
+  const orgName = new Map((orgs || []).map((o: { id: string; name: string }) => [o.id, o.name]))
+  const firmOf = new Map((firmUsers || []).map((u: { id: string; role: string; tenant_id: string }) => [u.id, { role: u.role, firm: orgName.get(u.tenant_id) || '' }]))
+  const tagged = (staff || []).map((s: { user_id: string }) => ({ ...s, also: firmOf.get(s.user_id) || null }))
+
+  return NextResponse.json({ staff: tagged })
 }
 
 // Platform staff aren't tied to any tenant, so there's usually no

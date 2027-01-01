@@ -41,8 +41,40 @@ export default function StaffClient({ currentAdminId }) {
     load()
   }, [])
 
+  const [pickQuery, setPickQuery] = useState('')
+  const [people, setPeople] = useState([])
+  const [pickOpen, setPickOpen] = useState(false)
+  const [pickedFirm, setPickedFirm] = useState(null)
+
+  useEffect(() => {
+    if (!pickOpen) return
+    const t = setTimeout(async () => {
+      const res = await fetch(`/api/creator/staff?tenantAdmins=1&q=${encodeURIComponent(pickQuery)}`)
+      if (res.ok) setPeople((await res.json()).people || [])
+    }, 200)
+    return () => clearTimeout(t)
+  }, [pickQuery, pickOpen])
+
+  const choosePerson = (p) => {
+    setEmail(p.email)
+    setPickedFirm(p)
+    setPickOpen(false)
+    setPickQuery('')
+  }
+
   const handleAdd = async (e) => {
     e.preventDefault()
+    const picked = pickedFirm && pickedFirm.email === email ? pickedFirm : null
+    if (
+      picked &&
+      !window.confirm(
+        `${picked.email} is also ${picked.role} at ${picked.firm || 'a firm'}, and will keep that login. ` +
+          `Creator Console access can open every firm's data, and it will share this one password. ` +
+          `A separate company login is safer. Add them anyway?`
+      )
+    ) {
+      return
+    }
     setSubmitting(true)
     setFormError('')
 
@@ -89,6 +121,37 @@ export default function StaffClient({ currentAdminId }) {
 
       <div className="bg-white border border-gray-200 rounded-lg p-4 mb-6">
         <p className="font-medium text-gray-900 mb-3">Add staff</p>
+        <div className="mb-3 relative">
+          <label className="block text-xs text-gray-500 mb-1">Pick a firm admin (optional). They keep their existing password.</label>
+          <input
+            type="text"
+            value={pickQuery}
+            placeholder="Search by email or firm name"
+            onFocus={() => setPickOpen(true)}
+            onChange={(e) => { setPickQuery(e.target.value); setPickOpen(true) }}
+            className="w-full px-2 py-1.5 border rounded text-sm"
+          />
+          {pickOpen && (
+            <div className="absolute z-10 mt-1 w-full max-h-64 overflow-auto bg-white border rounded shadow">
+              {people.length === 0 ? (
+                <p className="px-3 py-2 text-xs text-gray-500">No firm admins found</p>
+              ) : (
+                people.map((p) => (
+                  <button
+                    type="button"
+                    key={p.id}
+                    onClick={() => choosePerson(p)}
+                    className="block w-full text-left px-3 py-2 text-sm hover:bg-gray-50"
+                  >
+                    <span className="text-gray-900">{p.email}</span>
+                    <span className="text-gray-500 text-xs"> · {p.firm || 'no firm'} · {p.role}</span>
+                  </button>
+                ))
+              )}
+              <button type="button" onClick={() => setPickOpen(false)} className="block w-full text-right px-3 py-1 text-xs text-gray-400 hover:text-gray-600">Close</button>
+            </div>
+          )}
+        </div>
         <form onSubmit={handleAdd} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-xs text-gray-500 mb-1">Email</label>
@@ -149,7 +212,14 @@ export default function StaffClient({ currentAdminId }) {
             <tbody className="divide-y divide-gray-100">
               {staff.map((member) => (
                 <tr key={member.id} className="hover:bg-gray-50">
-                  <td className="px-4 py-3 text-gray-900">{member.nickname || member.full_name || '—'}</td>
+                  <td className="px-4 py-3 text-gray-900">
+                    {member.nickname || member.full_name || '—'}
+                    {member.also && (
+                      <span className="block text-xs text-amber-700">
+                        Also {member.also.role} at {member.also.firm || 'a firm'}
+                      </span>
+                    )}
+                  </td>
                   <td className="px-4 py-3 text-gray-700">{member.email}</td>
                   <td className="px-4 py-3">
                     <span className={`text-xs px-2 py-0.5 rounded capitalize font-medium ${cadreBadge[member.role] || 'bg-gray-100 text-gray-600'}`}>
